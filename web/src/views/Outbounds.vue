@@ -14,19 +14,18 @@
       <span class="spacer" />
       <span class="muted">Outbound is an outgoing connection: host uplink, proxy or VPN.</span>
     </div>
-    <a-table :columns="columns" :data-source="outbounds" row-key="id" size="middle" :pagination="false" :loading="loading" :scroll="{ x: 980 }"
+    <a-table :columns="columns" :data-source="outbounds" row-key="id" size="middle" :pagination="false" :loading="loading" :custom-row="drag.customRow" :scroll="{ x: 1200 }"
       :row-class-name="(record) => rowTone(linkTone(record), record.enabled)">
       <template #bodyCell="{ column, record, index }">
         <template v-if="column.key === 'order'">
-          <a-button-group size="small">
-            <a-button :disabled="!canEdit() || index === 0" @click="move(record, -1)"><template #icon><ArrowUpOutlined /></template></a-button>
-            <a-button :disabled="!canEdit() || index === outbounds.length - 1" @click="move(record, 1)"><template #icon><ArrowDownOutlined /></template></a-button>
-          </a-button-group>
+          <a-tooltip :title="canEdit() ? 'Drag to change the order' : ''" placement="right">
+            <span v-bind="drag.handle(index)"><HolderOutlined /></span>
+          </a-tooltip>
         </template>
         <template v-else-if="column.key === 'id'">
-          <b>{{ record.id }}</b>
-          <div class="muted" v-if="!record.autostart">manual start</div>
-          <div class="muted" v-if="record.verbose"><BugOutlined /> verbose log</div>
+          <b class="nowrap">{{ record.id }}</b>
+          <div class="muted nowrap" v-if="!record.autostart">manual start</div>
+          <div class="muted nowrap" v-if="record.verbose"><BugOutlined /> verbose log</div>
         </template>
         <template v-else-if="column.key === 'type'">
           <a-tag :color="typeColors[record.type]"><component :is="typeIcons[record.type]" /> {{ typeLabels[record.type] }}</a-tag>
@@ -47,6 +46,9 @@
           <span class="mono">{{ summary(record) }}</span>
           <div class="muted mono" v-if="record.status.address">{{ record.status.device }} · {{ record.status.address }}</div>
           <div class="muted mono" v-if="record.resolvers && record.resolvers.length">DNS {{ describeResolvers(record.resolvers, record.id) }}</div>
+        </template>
+        <template v-else-if="column.key === 'traffic'">
+          <TrafficCell :traffic="record.traffic" :enabled="record.statistics" />
         </template>
         <template v-else-if="column.key === 'actions'">
           <a-space v-if="canEdit()">
@@ -77,28 +79,31 @@
 import { onMounted, onUnmounted, ref } from 'vue'
 import { message } from 'ant-design-vue'
 import {
-  ArrowDownOutlined, ArrowUpOutlined, BarChartOutlined, BugOutlined, CloudServerOutlined, DeleteOutlined, DownOutlined,
-  EditOutlined, ExportOutlined, FileTextOutlined, GlobalOutlined, LockOutlined, PauseCircleOutlined, PlayCircleOutlined,
+  BarChartOutlined, BugOutlined, CloudServerOutlined, DeleteOutlined, DownOutlined, EditOutlined, ExportOutlined,
+  FileTextOutlined, GlobalOutlined, HolderOutlined, LockOutlined, PauseCircleOutlined, PlayCircleOutlined,
   PlusOutlined, ReloadOutlined, SafetyCertificateOutlined, SendOutlined, SyncOutlined
 } from '@ant-design/icons-vue'
 import { api, canEdit, id } from '../api'
+import { useRowDrag } from '../rowDrag'
 import { activeStates, typeColors, typeLabels } from '../format'
 import { linkTone, rowTone } from '../states'
 import { describeResolvers } from '../dns'
 import StateTag from '../components/StateTag.vue'
+import TrafficCell from '../components/TrafficCell.vue'
 import LogView from '../components/LogView.vue'
 import OutboundDialog from './OutboundDialog.vue'
 
 const typeIcons = { host: GlobalOutlined, socks5: SendOutlined, http: CloudServerOutlined, openvpn: LockOutlined, amneziawg: SafetyCertificateOutlined }
 const columns = [
-  { title: '', key: 'order', width: 90 },
+  { title: '', key: 'order', width: 44 },
   { title: 'Enabled', key: 'enabled', width: 80 },
   { title: 'ID', key: 'id' },
   { title: 'Type', key: 'type' },
   { title: '', key: 'statistics', width: 40 },
   { title: 'Status', key: 'state' },
   { title: 'Connection', key: 'details' },
-  { title: '', key: 'actions', width: 250 }
+  { title: 'Traffic', key: 'traffic', width: 220 },
+  { title: '', key: 'actions', width: 270 }
 ]
 const outbounds = ref([])
 const loading = ref(false)
@@ -154,7 +159,8 @@ function strip(record) {
 }
 
 const toggle = (record, enabled) => act(() => api.put(`/api/outbounds/${id(record.id)}`, { ...strip(record), enabled }))
-const move = (record, delta) => act(() => api.post(`/api/outbounds/${id(record.id)}/move`, { delta }))
+const move = (from, to) => act(() => api.post(`/api/outbounds/${id(outbounds.value[from].id)}/move`, { delta: to - from }))
+const drag = useRowDrag(canEdit, move)
 const remove = (record) => act(() => api.remove(`/api/outbounds/${id(record.id)}`))
 const controlResults = { start: 'Start requested', stop: 'Stopped', restart: 'Restart requested' }
 const control = (record, action) => act(() => api.post(`/api/outbounds/${id(record.id)}/${action}`), controlResults[action])

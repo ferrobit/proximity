@@ -14,19 +14,18 @@
       <span class="spacer" />
       <span class="muted">Inbound is an incoming connection point: clients connect to ports {{ ports[0] }}…{{ ports[1] }} and their traffic goes to the selected outbound.</span>
     </div>
-    <a-table :columns="columns" :data-source="inbounds" row-key="id" size="middle" :pagination="false" :loading="loading" :scroll="{ x: 1080 }"
+    <a-table :columns="columns" :data-source="inbounds" row-key="id" size="middle" :pagination="false" :loading="loading" :custom-row="drag.customRow" :scroll="{ x: 1200 }"
       :row-class-name="(record) => rowTone(linkTone(record), record.enabled)">
       <template #bodyCell="{ column, record, index }">
         <template v-if="column.key === 'order'">
-          <a-button-group size="small">
-            <a-button :disabled="!canEdit() || index === 0" @click="move(record, -1)"><template #icon><ArrowUpOutlined /></template></a-button>
-            <a-button :disabled="!canEdit() || index === inbounds.length - 1" @click="move(record, 1)"><template #icon><ArrowDownOutlined /></template></a-button>
-          </a-button-group>
+          <a-tooltip :title="canEdit() ? 'Drag to change the order' : ''" placement="right">
+            <span v-bind="drag.handle(index)"><HolderOutlined /></span>
+          </a-tooltip>
         </template>
         <template v-else-if="column.key === 'id'">
           <b class="nowrap">{{ record.id }}</b>
-          <div class="muted" v-if="!record.autostart">manual start</div>
-          <div class="muted" v-if="record.verbose"><BugOutlined /> verbose log</div>
+          <div class="muted nowrap" v-if="!record.autostart">manual start</div>
+          <div class="muted nowrap" v-if="record.verbose"><BugOutlined /> verbose log</div>
         </template>
         <template v-else-if="column.key === 'type'">
           <a-tag :color="inboundColors[record.type]"><component :is="typeIcons[record.type]" /> {{ inboundLabels[record.type] }}</a-tag>
@@ -62,11 +61,7 @@
           <span class="muted nowrap">{{ record.users.filter((user) => user.enabled).length }} of {{ record.users.length }} users</span>
         </template>
         <template v-else-if="column.key === 'traffic'">
-          <template v-if="record.statistics">
-            <div class="nowrap"><ArrowUpOutlined /> {{ bytes(record.traffic.upload) }} <span class="muted">{{ rate(record.traffic.upload_rate) }}</span></div>
-            <div class="nowrap"><ArrowDownOutlined /> {{ bytes(record.traffic.download) }} <span class="muted">{{ rate(record.traffic.download_rate) }}</span></div>
-          </template>
-          <span v-else class="muted">—</span>
+          <TrafficCell :traffic="record.traffic" :enabled="record.statistics" />
         </template>
         <template v-else-if="column.key === 'actions'">
           <a-space v-if="canEdit()">
@@ -97,20 +92,22 @@
 import { onMounted, onUnmounted, ref } from 'vue'
 import { message } from 'ant-design-vue'
 import {
-  ArrowDownOutlined, ArrowUpOutlined, BarChartOutlined, BugOutlined, DeleteOutlined, DownOutlined, EditOutlined, FileTextOutlined,
-  ImportOutlined, LockOutlined, PauseCircleOutlined, PlayCircleOutlined, PlusOutlined, ReloadOutlined, SendOutlined, SwapOutlined,
-  SyncOutlined, TeamOutlined
+  BarChartOutlined, BugOutlined, DeleteOutlined, DownOutlined, EditOutlined,
+  FileTextOutlined, HolderOutlined, ImportOutlined, LockOutlined, PauseCircleOutlined, PlayCircleOutlined,
+  PlusOutlined, ReloadOutlined, SendOutlined, SwapOutlined, SyncOutlined, TeamOutlined
 } from '@ant-design/icons-vue'
 import { api, canEdit, id } from '../api'
-import { activeStates, bytes, inboundColors, inboundLabels, rate } from '../format'
+import { useRowDrag } from '../rowDrag'
+import { activeStates, inboundColors, inboundLabels } from '../format'
 import { linkTone, rowTone } from '../states'
 import StateTag from '../components/StateTag.vue'
+import TrafficCell from '../components/TrafficCell.vue'
 import LogView from '../components/LogView.vue'
 import InboundDialog from './InboundDialog.vue'
 
 const typeIcons = { socks5: SendOutlined, openvpn: LockOutlined }
 const columns = [
-  { title: '', key: 'order', width: 90 },
+  { title: '', key: 'order', width: 44 },
   { title: 'Enabled', key: 'enabled', width: 80 },
   { title: 'ID', key: 'id' },
   { title: 'Type', key: 'type' },
@@ -119,8 +116,8 @@ const columns = [
   { title: 'Outbound', key: 'outbound' },
   { title: 'Status', key: 'state' },
   { title: 'Access', key: 'access' },
-  { title: 'Traffic', key: 'traffic' },
-  { title: '', key: 'actions', width: 250 }
+  { title: 'Traffic', key: 'traffic', width: 220 },
+  { title: '', key: 'actions', width: 270 }
 ]
 const inbounds = ref([])
 const outbounds = ref([])
@@ -174,7 +171,8 @@ function strip(record) {
 }
 
 const toggle = (record, enabled) => act(() => api.put(`/api/inbounds/${id(record.id)}`, { ...strip(record), enabled }))
-const move = (record, delta) => act(() => api.post(`/api/inbounds/${id(record.id)}/move`, { delta }))
+const move = (from, to) => act(() => api.post(`/api/inbounds/${id(inbounds.value[from].id)}/move`, { delta: to - from }))
+const drag = useRowDrag(canEdit, move)
 const remove = (record) => act(() => api.remove(`/api/inbounds/${id(record.id)}`))
 const controlResults = { start: 'Start requested', stop: 'Stopped', restart: 'Restart requested' }
 const control = (record, action) => act(() => api.post(`/api/inbounds/${id(record.id)}/${action}`), controlResults[action])

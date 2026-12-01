@@ -8,17 +8,20 @@
           <span class="brand-name">Proximity</span>
         </div>
         <div class="header-stats" v-if="overview">
-          <a-tooltip title="Outbounds in good state / enabled">
-            <span class="stat"><ExportOutlined /> {{ overview.counts.outbounds_up }}/{{ overview.counts.outbounds_enabled }}</span>
+          <a-tooltip :title="broken.names.length ? `Not working: ${broken.names.join(', ')}` : 'Outbounds in good state / enabled'">
+            <span :class="['stat', broken.tone && `stat-${broken.tone}`]" @click="broken.tone && navigate('outbounds')">
+              <ExclamationCircleFilled v-if="broken.tone" /><ExportOutlined v-else />
+              {{ overview.counts.outbounds_up }}/{{ overview.counts.outbounds_enabled }}
+            </span>
           </a-tooltip>
           <a-tooltip title="Upload rate">
-            <span class="stat"><ArrowUpOutlined /> {{ rate(overview.total.upload_rate) }}</span>
+            <span class="stat"><ArrowUpOutlined /> <span class="num num-rate">{{ rate(overview.total.upload_rate) }}</span></span>
           </a-tooltip>
           <a-tooltip title="Download rate">
-            <span class="stat"><ArrowDownOutlined /> {{ rate(overview.total.download_rate) }}</span>
+            <span class="stat"><ArrowDownOutlined /> <span class="num num-rate">{{ rate(overview.total.download_rate) }}</span></span>
           </a-tooltip>
           <a-tooltip title="Active connections">
-            <span class="stat"><SwapOutlined /> {{ overview.total.connections }}</span>
+            <span class="stat"><SwapOutlined /> <span class="num num-count">{{ overview.total.connections }}</span></span>
           </a-tooltip>
           <a-tooltip v-if="overview.capture" title="All outgoing connections of the host are routed through Proximity">
             <span class="stat"><GatewayOutlined /> transparent</span>
@@ -125,11 +128,12 @@
 import { computed, h, onMounted, onUnmounted, reactive, ref, watch, watchEffect } from 'vue'
 import { Button, message, notification, theme as antTheme } from 'ant-design-vue'
 import {
-  ArrowDownOutlined, ArrowUpOutlined, DashboardOutlined, ExportOutlined, GatewayOutlined,
+  ArrowDownOutlined, ArrowUpOutlined, DashboardOutlined, ExclamationCircleFilled, ExportOutlined, GatewayOutlined,
   ImportOutlined, KeyOutlined, LoginOutlined, LogoutOutlined, SettingOutlined, SwapOutlined, ToolOutlined, UserOutlined
 } from '@ant-design/icons-vue'
 import { api, events, isAdmin, loadSession, metrics, session } from './api'
 import { rate } from './format'
+import { linkTone } from './states'
 import Logo from './components/Logo.vue'
 import TonePalette from './components/TonePalette.vue'
 import ThemeMenu from './components/ThemeMenu.vue'
@@ -183,6 +187,12 @@ const chromeStyle = computed(() => {
     '--header-muted': chrome.headerMuted, '--header-border': chrome.headerBorder, '--sider-bg': chrome.sider, '--sider-trigger-bg': chrome.siderTrigger,
     '--sider-trigger-text': chrome.siderTriggerText
   }
+})
+const broken = computed(() => {
+  const outbounds = overview.value && overview.value.outbounds ? overview.value.outbounds : []
+  const bad = outbounds.filter((item) => linkTone(item) === 'bad')
+  const busy = outbounds.filter((item) => item.enabled && item.status && item.status.state === 'reconnecting')
+  return { tone: bad.length ? 'bad' : busy.length ? 'warn' : '', names: [...bad, ...busy].map((item) => item.id) }
 })
 const visibleSections = computed(() => sections.filter((item) => session.level >= item.level))
 const locked = computed(() => session.level === 0 && !session.anonymous_dashboard)
@@ -325,6 +335,9 @@ watchEffect(() => {
     if (syntax[name]) document.documentElement.style.setProperty(`--syntax-${name}`, syntax[name])
     else document.documentElement.style.removeProperty(`--syntax-${name}`)
   }
+  document.documentElement.style.setProperty('--theme-primary', theme.value.token.colorPrimary)
+  const button = (theme.value.components && theme.value.components.Button) || {}
+  document.documentElement.toggleAttribute('data-round-buttons', (button.borderRadius || 0) >= 16)
   // NOTE: "only" keeps the forced dark mode of the browser away from the chosen theme.
   const scheme = dark.value ? 'only dark' : 'only light'
   document.documentElement.style.colorScheme = scheme
@@ -357,9 +370,12 @@ onUnmounted(() => {
   box-shadow: inset 0 -1px 0 var(--header-border); }
 .brand { display: flex; align-items: center; gap: 10px; min-width: 170px; }
 .brand-name { font-size: 20px; font-weight: 700; letter-spacing: .5px; color: var(--header-strong); }
-.header-stats { display: flex; gap: 20px; flex: 1; font-size: 13px; white-space: nowrap; overflow: hidden; }
+.header-stats { display: flex; align-items: center; gap: 20px; flex: 1; font-size: 13px; white-space: nowrap; overflow: hidden; }
 .header-stats .stat { display: inline-flex; align-items: center; gap: 6px; color: var(--header-muted); }
 .header-stats :deep(.ant-badge-status-text) { display: none; }
+.header-stats .stat-bad, .header-stats .stat-warn { align-self: center; line-height: 22px; padding: 2px 10px; border-radius: 999px; color: var(--header-strong); cursor: pointer; font-weight: 600; }
+.header-stats .stat-bad { background: color-mix(in srgb, var(--tone-bad, #e5484d) 30%, transparent); box-shadow: inset 0 0 0 1px var(--tone-bad, #e5484d); }
+.header-stats .stat-warn { background: color-mix(in srgb, var(--tone-warn, #f5a524) 28%, transparent); box-shadow: inset 0 0 0 1px var(--tone-warn, #f5a524); }
 .header-user { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .header-user :deep(.header-button) { color: var(--header-text) !important; }
 .themed-sider { background: var(--sider-bg); }

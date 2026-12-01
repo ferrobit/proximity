@@ -483,7 +483,7 @@ func TestAddRoute_Normalizes(t *testing.T) {
 		require.Equal(t, key, config.Routes[1].Key)
 		require.NoError(t, config.MoveRoute(key, 1))
 		require.Equal(t, key, config.Routes[1].Key)
-		require.ErrorContains(t, config.MoveRoute(key, 2), "invalid move direction (2)")
+		require.ErrorContains(t, config.MoveRoute(key, 0), "invalid move offset (0)")
 		require.ErrorContains(t, config.MoveRoute("missing", 1), "item does not exist")
 		require.NoError(t, config.RemoveRoute(key))
 		require.ErrorContains(t, config.RemoveRoute(key), "does not exist")
@@ -747,6 +747,27 @@ func TestMoveOutbound_Order(t *testing.T) {
 	require.Equal(t, "SOCKS5 1", config.Outbounds[0].ID)
 	require.Equal(t, "HOST 1", config.Outbounds[1].ID)
 	require.ErrorContains(t, config.MoveOutbound("missing", 1), "item does not exist")
+	{
+		order := func() []string {
+			var result []string
+			for _, outbound := range config.Outbounds {
+				result = append(result, outbound.ID)
+			}
+			return result
+		}
+		before := order()
+		count := len(before)
+		require.GreaterOrEqual(t, count, 3)
+		require.NoError(t, config.MoveOutbound(before[0], 2))
+		require.Equal(t, append([]string{before[1], before[2], before[0]}, before[3:]...), order())
+		require.NoError(t, config.MoveOutbound(before[0], -2))
+		require.Equal(t, before, order())
+		require.NoError(t, config.MoveOutbound(before[1], 100))
+		require.Equal(t, before[1], order()[count-1])
+		require.NoError(t, config.MoveOutbound(before[1], -100))
+		require.Equal(t, append([]string{before[1], before[0]}, before[2:]...), order())
+		require.ErrorContains(t, config.MoveOutbound(before[0], 0), "invalid move offset (0)")
+	}
 }
 
 func TestOpenVPNHosts_Blocks(t *testing.T) {

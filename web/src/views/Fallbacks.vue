@@ -7,14 +7,13 @@
       <span class="spacer" />
       <span class="muted">A fallback is a route target that uses the first outbound in the list that is alive.</span>
     </div>
-    <a-table :columns="columns" :data-source="fallbacks" row-key="id" size="middle" :pagination="false" :loading="loading"
+    <a-table :columns="columns" :data-source="fallbacks" row-key="id" size="middle" :pagination="false" :loading="loading" :custom-row="drag.customRow"
       :row-class-name="(record) => rowTone(targets.length ? targetTone(targets, record.id) : 'good', record.enabled)">
       <template #bodyCell="{ column, record, index }">
         <template v-if="column.key === 'order'">
-          <a-button-group size="small">
-            <a-button :disabled="!canEdit() || index === 0" @click="move(record, -1)"><template #icon><ArrowUpOutlined /></template></a-button>
-            <a-button :disabled="!canEdit() || index === fallbacks.length - 1" @click="move(record, 1)"><template #icon><ArrowDownOutlined /></template></a-button>
-          </a-button-group>
+          <a-tooltip :title="canEdit() ? 'Drag to change the order' : ''" placement="right">
+            <span v-bind="drag.handle(index)"><HolderOutlined /></span>
+          </a-tooltip>
         </template>
         <template v-else-if="column.key === 'id'"><b>{{ record.id }}</b></template>
         <template v-else-if="column.key === 'enabled'">
@@ -51,16 +50,16 @@
 import { onMounted, onUnmounted, ref } from 'vue'
 import { message } from 'ant-design-vue'
 import {
-  ArrowDownOutlined, ArrowUpOutlined, BranchesOutlined, DeleteOutlined, EditOutlined,
-  PlusOutlined, ReloadOutlined, RightOutlined
+  BranchesOutlined, DeleteOutlined, EditOutlined, HolderOutlined, PlusOutlined, ReloadOutlined, RightOutlined
 } from '@ant-design/icons-vue'
 import { api, canEdit, id } from '../api'
+import { useRowDrag } from '../rowDrag'
 import { rowTone, targetTone } from '../states'
 import FallbackDialog from './FallbackDialog.vue'
 
 const emit = defineEmits(['changed'])
 const columns = [
-  { title: '', key: 'order', width: 90 },
+  { title: '', key: 'order', width: 44 },
   { title: 'Enabled', key: 'enabled', width: 90 },
   { title: 'ID', key: 'id' },
   { title: 'Outbounds', key: 'outbounds' },
@@ -108,7 +107,8 @@ async function act(action) {
 }
 
 const toggle = (record, enabled) => act(() => api.put(`/api/fallbacks/${id(record.id)}`, { ...record, enabled }))
-const move = (record, delta) => act(() => api.post(`/api/fallbacks/${id(record.id)}/move`, { delta }))
+const move = (from, to) => act(() => api.post(`/api/fallbacks/${id(fallbacks.value[from].id)}/move`, { delta: to - from }))
+const drag = useRowDrag(canEdit, move)
 const remove = (record) => act(() => api.remove(`/api/fallbacks/${id(record.id)}`))
 
 let timer = null

@@ -2,6 +2,14 @@
 
 ## UI themes
 
+- [x] **Drag and drop instead of ↑ ↓, outbound traffic, steady numbers, broken outbound badge**
+  - Done: rows of Outbounds, Inbounds, Routes, Fallbacks and the outbound list of a fallback
+    move by dragging the ⠿ handle (`web/src/rowDrag.js`); `move` accepts any non-zero
+    `delta`, clamped (`config.moveItem`). Outbounds show traffic like Inbounds
+    (`TrafficCell.vue`); traffic and rates use tabular digits with a fixed minimum width in
+    tables, Dashboard and the header. The header badge turns red with ! when an enabled
+    outbound is down or failed, yellow while one reconnects. Small icon buttons in themes
+    with round buttons (Material 3, X, LinkedIn) are 30 px.
 - [ ] **Retake the doc pictures with the theme menu button**
   - `themes.png` and `themes-menu.png` were taken in a sandbox (fake `ip` and `mihomo`, no
     traffic); the other pictures still show the old 💡 button. Run `make screenshots`.

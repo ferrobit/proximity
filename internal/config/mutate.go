@@ -14,11 +14,14 @@ import (
 func moveItem[T any](items []T, index int, delta int) error {
 	if index < 0 {
 		return errors.New("item does not exist")
-	} else if delta != -1 && delta != 1 {
-		return fmt.Errorf("invalid move direction (%v)", delta)
-	} else if target := index + delta; target >= 0 && target < len(items) {
-		items[index], items[target] = items[target], items[index]
+	} else if delta == 0 {
+		return fmt.Errorf("invalid move offset (%v)", delta)
 	}
+	item := items[index]
+	target := min(max(index+delta, 0), len(items)-1)
+	copy(items[index:], items[index+1:])
+	copy(items[target+1:], items[target:len(items)-1])
+	items[target] = item
 	return nil
 }
 

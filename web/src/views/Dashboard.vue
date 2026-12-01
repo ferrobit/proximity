@@ -82,14 +82,14 @@
                 </template>
                 <template v-else-if="column.key === 'traffic'">
                   <span v-if="record.statistics" class="nowrap">
-                    <ArrowUpOutlined /> {{ bytes(record.traffic.upload) }} <ArrowDownOutlined /> {{ bytes(record.traffic.download) }}
+                    <ArrowUpOutlined /> <span class="num num-bytes">{{ bytes(record.traffic.upload) }}</span> <ArrowDownOutlined /> <span class="num num-bytes">{{ bytes(record.traffic.download) }}</span>
                   </span>
                   <span v-else class="muted">off</span>
                 </template>
                 <template v-else-if="column.key === 'rate'">
                   <span v-if="record.statistics" class="nowrap">
-                    {{ rate(record.traffic.upload_rate) }} / {{ rate(record.traffic.download_rate) }}
-                    <span class="muted">({{ record.traffic.connections }})</span>
+                    <span class="num num-rate">{{ rate(record.traffic.upload_rate) }}</span> / <span class="num num-rate">{{ rate(record.traffic.download_rate) }}</span>
+                    <span class="muted num num-count">({{ record.traffic.connections }})</span>
                   </span>
                   <span v-else class="muted">—</span>
                 </template>

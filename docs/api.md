@@ -75,7 +75,7 @@ A request below the required level gets `401` (not signed in) or `403` (role too
 | `POST /api/outbounds` | 2 | Add an outbound |
 | `PUT /api/outbounds/{id}` | 2 | Replace an outbound (rename by changing `id`) |
 | `DELETE /api/outbounds/{id}` | 2 | Delete |
-| `POST /api/outbounds/{id}/move` | 2 | `{delta: -1 \| 1}` — move up or down |
+| `POST /api/outbounds/{id}/move` | 2 | `{delta}` — move by `delta` positions (negative is up), clamped to the list; `0` is an error |
 | `POST /api/outbounds/{id}/start` | 2 | Start an outbound |
 | `POST /api/outbounds/{id}/stop` | 2 | Stop an outbound; it stays stopped after restarts |
 | `POST /api/outbounds/{id}/restart` | 2 | Reconnect; starts a stopped or failed outbound |

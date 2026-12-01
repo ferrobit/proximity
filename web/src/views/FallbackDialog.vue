@@ -16,11 +16,9 @@
       <a-form-item label="Outbounds (in priority order)">
         <a-list size="small" bordered :data-source="form.outbounds" :locale="{ emptyText: 'Add at least one outbound' }">
           <template #renderItem="{ item, index }">
-            <a-list-item>
-              <span><b>{{ index + 1 }}.</b> {{ item }}</span>
+            <a-list-item v-bind="drag.customRow(item, index)">
+              <span><span v-bind="drag.handle(index)" title="Drag to change the order"><HolderOutlined /></span> <b>{{ index + 1 }}.</b> {{ item }}</span>
               <template #actions>
-                <a-button size="small" type="text" :disabled="index === 0" @click="shift(index, -1)"><template #icon><ArrowUpOutlined /></template></a-button>
-                <a-button size="small" type="text" :disabled="index === form.outbounds.length - 1" @click="shift(index, 1)"><template #icon><ArrowDownOutlined /></template></a-button>
                 <a-button size="small" type="text" danger @click="form.outbounds.splice(index, 1)"><template #icon><CloseOutlined /></template></a-button>
               </template>
             </a-list-item>
@@ -50,7 +48,8 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
-import { ArrowDownOutlined, ArrowUpOutlined, CloseOutlined } from '@ant-design/icons-vue'
+import { CloseOutlined, HolderOutlined } from '@ant-design/icons-vue'
+import { useRowDrag } from '../rowDrag'
 import { api, id } from '../api'
 
 const props = defineProps({
@@ -77,9 +76,11 @@ watch(() => props.open, (opened) => {
     : { id: '', enabled: true, outbounds: [], health_check: false, url: 'https://www.gstatic.com/generate_204', interval: 60 })
 }, { immediate: true })
 
-function shift(index, delta) {
-  const [item] = form.outbounds.splice(index, 1)
-  form.outbounds.splice(index + delta, 0, item)
+const drag = useRowDrag(() => true, shift)
+
+function shift(from, to) {
+  const [item] = form.outbounds.splice(from, 1)
+  form.outbounds.splice(to, 0, item)
 }
 
 async function save() {

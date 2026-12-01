@@ -27,7 +27,7 @@ A tour of every page of the Proximity web UI (<http://localhost:8899>).
 
 | Area | Contents |
 |---|---|
-| **Header** | Logo; outbounds in good state / enabled; current upload and download rate; active connections; `transparent` when the host's traffic is captured; router state; theme switch; current user and role (menu: *Change password*, *Sign out*) |
+| **Header** | Logo; outbounds in good state / enabled (a red badge with ! when an enabled outbound is down or failed, yellow while one reconnects; the tooltip names them, a click opens *Outbounds*); current upload and download rate; active connections; `transparent` when the host's traffic is captured; router state; theme switch; current user and role (menu: *Change password*, *Sign out*) |
 | **Left column** | Dashboard, Outbounds, Routes, Inbounds, Tools, Settings — only the sections your role may open (Tools: Operator and Administrator). The column can be collapsed |
 | **Center** | The selected section. The URL keeps the section (`#/routes`), so you can bookmark it |
 | **Footer** | Version, copyright, page generation time (total and server) |
@@ -156,9 +156,9 @@ every 3 seconds.
 
 ![Outbounds](images/outbounds.png)
 
-An outbound is one outgoing connection. The table shows the order (↑ ↓), the *Enabled* switch,
+An outbound is one outgoing connection. The table shows the order (drag a row by its ⠿ handle to move it), the *Enabled* switch,
 ID (*manual start* when autostart is off), type, whether statistics are collected, state with latency, and connection details (server, interface and tunnel
-address).
+address), traffic sent and received with the current rates (when statistics are on).
 
 Rows are tinted by state with the colors of the connection map: blue while the outbound is
 connecting or reconnecting, red when it is down or failed. Disabled and stopped rows are gray
@@ -407,7 +407,8 @@ count show how many errors and warnings the log has.
 
 ![Routes](images/routes.png)
 
-Routes are checked from top to bottom; the first match wins. The table shows the order,
+Routes are checked from top to bottom; the first match wins. Drag a row by its ⠿ handle to
+change the order. The table shows the order,
 the *On* switch, ID, directive, parameters (comments dimmed), the target and **Hits**: how
 many connections the route has matched and when the last one came. Rows with a ⚠ are
 involved in a warning listed at the top. **Everything else (MATCH)** at the bottom sets the
@@ -474,7 +475,7 @@ red when none of its outbounds is in good state.
 |---|---|
 | ID | Unique among outbounds and fallbacks; empty → `Fallback <N>` |
 | Enabled | Off: the fallback and its routes are skipped |
-| Outbounds (in priority order) | Add with *Add outbound…*, reorder with ↑ ↓, remove with ✕ |
+| Outbounds (in priority order) | Add with *Add outbound…*, reorder by dragging the ⠿ handle, remove with ✕ |
 | Enable health check | **Off** (default): the first member that Proximity sees as good. **On**: mihomo requests *Health check URL* through every member each *Interval* seconds and uses the first that answers |
 
 ## Inbounds

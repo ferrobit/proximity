@@ -20,14 +20,13 @@
       <span class="muted">Routes are checked from top to bottom, the first match wins.</span>
     </div>
     <HitsChart :samples="history.samples.value" :step="history.step.value" :origins="origins" :can-clear="canEdit()" @clear="clearHits" />
-    <a-table :columns="columns" :data-source="routes" row-key="key" size="middle" :pagination="false" :loading="loading"
+    <a-table :columns="columns" :data-source="routes" row-key="key" size="middle" :pagination="false" :loading="loading" :custom-row="drag.customRow"
       :row-class-name="(record) => rowTone(routeTone(record, targets, warned.has(record.key)), record.enabled)">
       <template #bodyCell="{ column, record, index }">
         <template v-if="column.key === 'order'">
-          <a-button-group size="small">
-            <a-button :disabled="!canEdit() || index === 0" @click="move(record, -1)"><template #icon><ArrowUpOutlined /></template></a-button>
-            <a-button :disabled="!canEdit() || index === routes.length - 1" @click="move(record, 1)"><template #icon><ArrowDownOutlined /></template></a-button>
-          </a-button-group>
+          <a-tooltip :title="canEdit() ? 'Drag to change the order' : ''" placement="right">
+            <span v-bind="drag.handle(index)"><HolderOutlined /></span>
+          </a-tooltip>
         </template>
         <template v-else-if="column.key === 'number'">{{ index + 1 }}</template>
         <template v-else-if="column.key === 'enabled'">
@@ -91,10 +90,11 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { message } from 'ant-design-vue'
 import {
-  ArrowDownOutlined, ArrowUpOutlined, CodeOutlined, DeleteOutlined, EditOutlined, EyeOutlined, LockOutlined,
-  PlusOutlined, ReloadOutlined, RightOutlined, SwapOutlined, WarningOutlined
+  CodeOutlined, DeleteOutlined, EditOutlined, EyeOutlined, HolderOutlined, LockOutlined, PlusOutlined, ReloadOutlined,
+  RightOutlined, SwapOutlined, WarningOutlined
 } from '@ant-design/icons-vue'
 import { api, canEdit, id } from '../api'
+import { useRowDrag } from '../rowDrag'
 import { targetOptions as groupTargets } from '../format'
 import { routeTone, rowTone } from '../states'
 import ConfigView from '../components/ConfigView.vue'
@@ -104,7 +104,7 @@ import Fallbacks from './Fallbacks.vue'
 import RouteDialog from './RouteDialog.vue'
 
 const columns = [
-  { title: '', key: 'order', width: 90 },
+  { title: '', key: 'order', width: 44 },
   { title: '#', key: 'number', width: 44 },
   { title: 'On', key: 'enabled', width: 60 },
   { title: 'ID', key: 'id' },
@@ -188,7 +188,8 @@ async function act(action) {
 }
 
 const toggle = (record, enabled) => act(() => api.put(`/api/routes/${id(record.key)}`, { ...record, enabled }))
-const move = (record, delta) => act(() => api.post(`/api/routes/${id(record.key)}/move`, { delta }))
+const move = (from, to) => act(() => api.post(`/api/routes/${id(routes.value[from].key)}/move`, { delta: to - from }))
+const drag = useRowDrag(canEdit, move)
 const remove = (record) => act(() => api.remove(`/api/routes/${id(record.key)}`))
 const setDefault = (target) => act(() => api.put('/api/routes/default', { target }))
 const clearHits = () => act(() => api.remove('/api/routes/hits'))
