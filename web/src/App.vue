@@ -4,7 +4,7 @@
     <a-layout v-if="session.loaded" class="shell">
       <a-layout-header class="header" :style="chromeStyle">
         <div class="brand">
-          <Logo :size="34" />
+          <Logo :size="34" :dark="dark" />
           <span class="brand-name">Proximity</span>
         </div>
         <div class="header-stats" v-if="overview">

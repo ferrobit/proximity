@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="docs/images/logo.svg" width="96" height="96" alt="Proximity logo">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-light.svg">
+    <img src="docs/images/logo-dark.svg" width="96" height="96" alt="Proximity logo">
+  </picture>
 </p>
 
 <h1 align="center">Proximity</h1>

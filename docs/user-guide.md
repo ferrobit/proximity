@@ -27,7 +27,7 @@ A tour of every page of the Proximity web UI (<http://localhost:8899>).
 
 | Area | Contents |
 |---|---|
-| **Header** | Logo; outbounds in good state / enabled (a red badge with ! when an enabled outbound is down or failed, yellow while one reconnects; the tooltip names them, a click opens *Outbounds*); current upload and download rate; active connections; `transparent` when the host's traffic is captured; router state; theme switch; current user and role (menu: *Change password*, *Sign out*) |
+| **Header** | Logo (a light picture in dark themes, a dark one in light themes); outbounds in good state / enabled (a red badge with ! when an enabled outbound is down or failed, yellow while one reconnects; the tooltip names them, a click opens *Outbounds*); current upload and download rate; active connections; `transparent` when the host's traffic is captured; router state; theme switch; current user and role (menu: *Change password*, *Sign out*) |
 | **Left column** | Dashboard, Outbounds, Routes, Inbounds, Tools, Settings — only the sections your role may open (Tools: Operator and Administrator). The column can be collapsed |
 | **Center** | The selected section. The URL keeps the section (`#/routes`), so you can bookmark it |
 | **Footer** | Version, copyright, page generation time (total and server) |

@@ -241,8 +241,14 @@ picture in other bytes (another browser version, added metadata) is left as it i
 Live pictures wait until the stand has 5 minutes of traffic (the charts show 5 minutes),
 so a full run takes about 7 minutes; the static group takes about 1.5 minutes. Fonts
 differ between machines, so the first run on another machine rewrites all pictures.
-`logo.png`, `social-preview.png` and the `.svg` files are drawn by hand and are not taken
-by the script.
+`logo-dark.png`, `logo-light.png`, `social-preview.png` and the `.svg` files are drawn by
+hand and are not taken by the script.
+
+The logo has two pictures: `logo-dark.svg` (dark tile, for light pages) and
+`logo-light.svg` (light tile, for dark pages), each with a 500 px `.png`. Their colors are `logoColors` in `web/src/logo.js`: the header logo takes the light
+picture in a dark theme, `web/public/favicon.svg` holds both and switches by
+`prefers-color-scheme`, the README picks one with `<picture>`. `web/src/logo.test.js` checks
+that the files and the colors agree.
 
 A new picture is one line in the `shots` list of `scripts/screenshots/screenshots.mjs`
 (its kind is one of the functions in `takers`) and, when it needs other data, an entry in

@@ -16,6 +16,15 @@
 
 ## UI themes
 
+- [x] **Logo for light and dark themes**
+  - Done: `docs/images/logo-dark.svg|png` (dark tile, replaces `logo.svg|png`) and
+    `logo-light.svg|png` (light tile `#eaf7f6`, arcs `#0e9f97`, dot `#f59a23`). The header
+    logo (`Logo.vue`, colors in `web/src/logo.js`) shows the light picture in dark themes;
+    `favicon.svg` switches by `prefers-color-scheme`; the README uses `<picture>`.
+    Tests: `web/src/logo.test.js` (`make test-web`, 23).
+- [x] **Square icon-only buttons**
+  - Done: small icon-only buttons were 24x30 (the width rule of Ant Design is more specific);
+    the rules in `style.css` double `.ant-btn` and set `min-width`: 30x30 and 38x38.
 - [x] **Drag and drop instead of ↑ ↓, outbound traffic, steady numbers, broken outbound badge**
   - Done: rows of Outbounds, Inbounds, Routes, Fallbacks and the outbound list of a fallback
     move by dragging the ⠿ handle (`web/src/rowDrag.js`); `move` accepts any non-zero
