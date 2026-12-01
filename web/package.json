@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build"
+    "build": "vite build",
+    "test": "node --test --experimental-test-coverage --test-coverage-exclude='src/**/*.test.js' 'src/**/*.test.js'"
   },
   "dependencies": {
     "@ant-design/icons-vue": "^7.0.1",

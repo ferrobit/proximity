@@ -1,5 +1,18 @@
 # TODO
 
+## UI themes
+
+- [ ] **Retake the doc pictures with the theme menu button**
+  - `themes.png` and `themes-menu.png` were taken in a sandbox (fake `ip` and `mihomo`, no
+    traffic); the other pictures still show the old 💡 button. Run `make screenshots`.
+- [x] **Themes of design systems and the theme menu**
+  - Done: `web/src/themes/design.js` turns compact palettes into themes: Primer, Material 3,
+    Fluent 2, Apple HIG, Atlassian, Geist, Catppuccin, Rosé Pine, Nord, Dracula, Tokyo Night,
+    Facebook, X, LinkedIn (30 themes, light and dark). The menu groups them in submenus
+    (Design systems, Community palettes, Social networks, Code editors). Syntax colors are
+    darkened to contrast 3:1. `color-scheme: only light|dark` keeps Chrome forced dark away.
+    Tests: `make test-web` (15).
+
 ## DNS
 
 - [ ] **Stand `dns`: a host with a stub resolver on `127.0.0.53`**

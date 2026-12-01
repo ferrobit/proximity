@@ -742,8 +742,38 @@ connections are not restarted. The log files in `logs/` are rewritten on the nex
 
 ## Themes
 
-The 💡 button in the header switches between light and dark themes; the choice is stored
-in the browser.
+The 🎨 button in the header opens the theme menu; the choice is stored in the browser
+(`proximity-theme`). *System* follows the light or dark setting of the operating system.
+
+![Theme menu](images/themes-menu.png)
+
+| Section | Themes | Source and license |
+|---|---|---|
+| **Proximity** | System, Light, Dark | built in |
+| **Design systems** | Primer Light, Dark, Dark Dimmed | [Primer](https://primer.style/foundations/color) (GitHub), MIT |
+| | Material 3 Light, Dark (baseline scheme) | [Material Design 3](https://m3.material.io/styles/color/roles), Apache-2.0 |
+| | Fluent 2 Light, Dark | [Fluent 2](https://fluent2.microsoft.design/color-tokens), MIT |
+| | Human Interface Light, Dark (system colors) | [Apple HIG](https://developer.apple.com/design/human-interface-guidelines/color) |
+| | Atlassian Light, Dark | [Atlassian Design System](https://atlassian.design/foundations/color), Apache-2.0 |
+| | Geist Light, Dark | [Geist](https://vercel.com/geist/colors) (Vercel) |
+| **Community palettes** | Catppuccin Latte, Mocha | [catppuccin/palette](https://github.com/catppuccin/palette), MIT |
+| | Rosé Pine Dawn, Rosé Pine | [Rosé Pine](https://rosepinetheme.com/palette), MIT |
+| | Nord Light, Nord | [Nord](https://www.nordtheme.com/docs/colors-and-palettes), MIT |
+| | Alucard, Dracula | [Dracula](https://draculatheme.com/spec), MIT |
+| | Tokyo Night Day, Tokyo Night | [tokyonight.nvim](https://github.com/folke/tokyonight.nvim), Apache-2.0 |
+| **Social networks** | Facebook Light, Dark; X Default, Dim, Lights out; LinkedIn Light, Dark | colors of the public web pages; no logos, no affiliation |
+| **Code editors** | 10 Visual Studio Code themes, 3 Arc+ themes | MIT |
+
+A theme sets the colors, the font family, the corner radius (pill buttons in Material 3,
+X and LinkedIn), the header, the side menu and the colors of the rule and config editors.
+Fonts are not downloaded: a missing font falls back to the system one.
+*Load VS Code theme…* adds a `.json` color theme of Visual Studio Code (several files of one
+extension, with `include` and `package.json`, at once).
+
+The page declares `color-scheme: only light` or `only dark`, so the forced dark mode of
+Chrome (`chrome://flags/#enable-force-dark`) does not repaint the chosen theme.
+
+![All bundled design themes on the Outbounds page](images/themes.png)
 
 ![Dark theme](images/dashboard-dark.png)
 

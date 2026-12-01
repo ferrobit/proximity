@@ -2,7 +2,7 @@
   <a-config-provider :theme="theme">
     <TonePalette />
     <a-layout v-if="session.loaded" class="shell">
-      <a-layout-header class="header" :style="{ background: dark ? '#0b1f2a' : '#0b1f2a' }">
+      <a-layout-header class="header" :style="chromeStyle">
         <div class="brand">
           <Logo :size="34" />
           <span class="brand-name">Proximity</span>
@@ -31,11 +31,7 @@
           </a-tooltip>
         </div>
         <div class="header-user">
-          <a-tooltip :title="dark ? 'Light theme' : 'Dark theme'">
-            <a-button type="text" class="header-button" @click="toggleTheme">
-              <template #icon><BulbOutlined /></template>
-            </a-button>
-          </a-tooltip>
+          <ThemeMenu />
           <a-dropdown v-if="session.level > 0">
             <a-button type="text" class="header-button">
               <UserOutlined /> {{ session.user }}
@@ -54,7 +50,8 @@
         </div>
       </a-layout-header>
       <a-layout>
-        <a-layout-sider :theme="dark ? 'dark' : 'light'" :width="210" collapsible v-model:collapsed="collapsed">
+        <a-layout-sider :theme="dark ? 'dark' : 'light'" :width="210" collapsible v-model:collapsed="collapsed"
+          :class="{ 'themed-sider': activeTheme.chrome.sider }" :style="chromeStyle">
           <a-menu mode="inline" :theme="dark ? 'dark' : 'light'" :selected-keys="[section]" @click="navigate($event.key)">
             <a-menu-item v-for="item in visibleSections" :key="item.key">
               <component :is="item.icon" /><span>{{ item.title }}</span>
@@ -125,16 +122,19 @@
 </template>
 
 <script setup>
-import { computed, h, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { computed, h, onMounted, onUnmounted, reactive, ref, watch, watchEffect } from 'vue'
 import { Button, message, notification, theme as antTheme } from 'ant-design-vue'
 import {
-  ArrowDownOutlined, ArrowUpOutlined, BulbOutlined, DashboardOutlined, ExportOutlined, GatewayOutlined,
+  ArrowDownOutlined, ArrowUpOutlined, DashboardOutlined, ExportOutlined, GatewayOutlined,
   ImportOutlined, KeyOutlined, LoginOutlined, LogoutOutlined, SettingOutlined, SwapOutlined, ToolOutlined, UserOutlined
 } from '@ant-design/icons-vue'
 import { api, events, isAdmin, loadSession, metrics, session } from './api'
 import { rate } from './format'
 import Logo from './components/Logo.vue'
 import TonePalette from './components/TonePalette.vue'
+import ThemeMenu from './components/ThemeMenu.vue'
+import { activeTheme } from './themes/state'
+import { syntaxScopes } from './themes/vscode'
 import LoginForm from './components/LoginForm.vue'
 import Dashboard from './views/Dashboard.vue'
 import Outbounds from './views/Outbounds.vue'
@@ -154,7 +154,7 @@ const sections = [
 const aliases = { endpoints: 'outbounds', filters: 'routes', fallbacks: 'routes', users: 'settings' }
 const roleColors = { administrator: 'red', operator: 'blue', user: 'green' }
 const year = new Date().getFullYear()
-const dark = ref(localStorage.getItem('proximity-theme') === 'dark')
+const chromeDefaults = { header: '#0b1f2a', headerText: '#e6f4f3', headerStrong: '#fff', headerMuted: '#b9d8d6', headerBorder: 'transparent' }
 const collapsed = ref(false)
 const section = ref('dashboard')
 const overview = ref(null)
@@ -170,10 +170,20 @@ const reloadDelay = 5
 let stale = false
 let timer = null
 
+const dark = computed(() => activeTheme.value.dark)
 const theme = computed(() => ({
   algorithm: dark.value ? antTheme.darkAlgorithm : antTheme.defaultAlgorithm,
-  token: { colorPrimary: '#0e9f97', borderRadius: 8 }
+  token: { colorPrimary: '#0e9f97', borderRadius: 8, ...activeTheme.value.token },
+  components: activeTheme.value.components
 }))
+const chromeStyle = computed(() => {
+  const chrome = { ...chromeDefaults, ...activeTheme.value.chrome }
+  return {
+    '--header-bg': chrome.header, '--header-text': chrome.headerText, '--header-strong': chrome.headerStrong,
+    '--header-muted': chrome.headerMuted, '--header-border': chrome.headerBorder, '--sider-bg': chrome.sider, '--sider-trigger-bg': chrome.siderTrigger,
+    '--sider-trigger-text': chrome.siderTriggerText
+  }
+})
 const visibleSections = computed(() => sections.filter((item) => session.level >= item.level))
 const locked = computed(() => session.level === 0 && !session.anonymous_dashboard)
 const currentView = computed(() => {
@@ -195,11 +205,6 @@ function readHash() {
   const hash = window.location.hash.replace(/^#\/?/, '')
   const key = aliases[hash] || hash
   section.value = visibleSections.value.some((item) => item.key === key) ? key : 'dashboard'
-}
-
-function toggleTheme() {
-  dark.value = !dark.value
-  localStorage.setItem('proximity-theme', dark.value ? 'dark' : 'light')
 }
 
 const reloadPage = () => window.location.reload()
@@ -314,6 +319,19 @@ async function changePassword() {
 
 watch(() => session.level, loadProblems)
 
+watchEffect(() => {
+  const syntax = activeTheme.value.syntax
+  for (const name of Object.keys(syntaxScopes)) {
+    if (syntax[name]) document.documentElement.style.setProperty(`--syntax-${name}`, syntax[name])
+    else document.documentElement.style.removeProperty(`--syntax-${name}`)
+  }
+  // NOTE: "only" keeps the forced dark mode of the browser away from the chosen theme.
+  const scheme = dark.value ? 'only dark' : 'only light'
+  document.documentElement.style.colorScheme = scheme
+  const meta = document.querySelector('meta[name="color-scheme"]')
+  if (meta) meta.setAttribute('content', scheme)
+})
+
 onMounted(async () => {
   events.unauthorized = async () => {
     await loadSession()
@@ -335,14 +353,18 @@ onUnmounted(() => {
 
 <style scoped>
 .shell { min-height: 100vh; }
-.header { display: flex; align-items: center; gap: 24px; padding: 0 20px; color: #e6f4f3; }
+.header { display: flex; align-items: center; gap: 24px; padding: 0 20px; color: var(--header-text); background: var(--header-bg);
+  box-shadow: inset 0 -1px 0 var(--header-border); }
 .brand { display: flex; align-items: center; gap: 10px; min-width: 170px; }
-.brand-name { font-size: 20px; font-weight: 700; letter-spacing: .5px; color: #fff; }
+.brand-name { font-size: 20px; font-weight: 700; letter-spacing: .5px; color: var(--header-strong); }
 .header-stats { display: flex; gap: 20px; flex: 1; font-size: 13px; white-space: nowrap; overflow: hidden; }
-.header-stats .stat { display: inline-flex; align-items: center; gap: 6px; color: #b9d8d6; }
+.header-stats .stat { display: inline-flex; align-items: center; gap: 6px; color: var(--header-muted); }
 .header-stats :deep(.ant-badge-status-text) { display: none; }
 .header-user { display: flex; align-items: center; gap: 8px; margin-left: auto; }
-.header-button { color: #e6f4f3 !important; }
+.header-user :deep(.header-button) { color: var(--header-text) !important; }
+.themed-sider { background: var(--sider-bg); }
+.themed-sider :deep(.ant-menu-inline) { border-inline-end: none; }
+.themed-sider :deep(.ant-layout-sider-trigger) { background: var(--sider-trigger-bg); color: var(--sider-trigger-text); }
 .content { padding: 24px; }
 .problems { margin-bottom: 16px; }
 .footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 12px 24px; font-size: 12px; opacity: .75; }

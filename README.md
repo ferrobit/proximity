@@ -82,7 +82,7 @@ Proximity generates its configuration, manages the tunnels and gives you a web U
 | 🛡️ **Transparent mode** | Linux: captures all new outgoing host connections through a TUN device, hijacks DNS (fake-IP), sniffs TLS SNI / HTTP Host / QUIC, leaves LAN, Docker and inbound traffic alone |
 | 👥 **Access control** | Administrator, Operator, User and optional anonymous dashboard; secrets are hidden from read-only users |
 | 💾 **Backup** | One-click export/import of the whole configuration as a single JSON file |
-| 🎨 **UI** | Vue 3 + Ant Design Vue, light and dark themes, embedded into a single Go binary |
+| 🎨 **UI** | Vue 3 + Ant Design Vue, 50+ themes (Primer, Material 3, Fluent 2, Apple HIG, Atlassian, Geist, Catppuccin, Nord, Dracula, VS Code, …), embedded into a single Go binary |
 
 ## Screenshots
 
