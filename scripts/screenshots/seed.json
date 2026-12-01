@@ -232,7 +232,8 @@
         "outbounds": [
           "Proxy DE",
           "Proxy US",
-          "Home ISP"
+          "Home ISP",
+          "DIRECT"
         ],
         "health_check": false,
         "url": "",

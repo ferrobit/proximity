@@ -10,9 +10,9 @@
     `REJECT` without health check) as an alive member; the connection map says "uses DIRECT".
     Tests: `TestAddFallback_BuiltinMembers`, `TestGenerate_BuiltinMembers`,
     `TestServer_Outbounds`, `web/src/format.test.js` (`make test-web`, 19).
-- [ ] **Retake `fallback-dialog.png` and `fallbacks.png`**
-  - The dialog now groups the picker into Built-in and Outbounds. Run
-    `make screenshot fallback-dialog fallbacks`.
+- [x] **Retake `fallback-dialog.png` and `fallbacks.png`**
+  - Done 2026-12-01 with `make screenshots`: the seed fallback "Streaming" ends with `DIRECT`
+    (`scripts/screenshots/seed.json`), both pictures show it.
 
 ## UI themes
 
@@ -33,9 +33,12 @@
     tables, Dashboard and the header. The header badge turns red with ! when an enabled
     outbound is down or failed, yellow while one reconnects. Icon-only buttons in all themes
     are 30 px (small) and 38 px (default), with the icon centered.
-- [ ] **Retake the doc pictures with the theme menu button**
-  - `themes.png` and `themes-menu.png` were taken in a sandbox (fake `ip` and `mihomo`, no
-    traffic); the other pictures still show the old 💡 button. Run `make screenshots`.
+- [x] **Retake the doc pictures with the theme menu button**
+  - Done 2026-12-01: `make screenshots` retook all 31 pictures of the script (theme menu
+    button, light logo in dark pictures, square buttons, Settings tabs).
+- [ ] **Retake `tools-*.png`, `themes.png`, `themes-menu.png` on a real stand**
+  - Not taken by `make screenshots`: `tools-*.png` come from `make stand-tools` and still show
+    the old header; `themes*.png` were taken in a sandbox (fake `ip` and `mihomo`, no traffic).
 - [x] **Themes of design systems and the theme menu**
   - Done: `web/src/themes/design.js` turns compact palettes into themes: Primer, Material 3,
     Fluent 2, Apple HIG, Atlassian, Geist, Catppuccin, Rosé Pine, Nord, Dracula, Tokyo Night,
