@@ -336,8 +336,6 @@ watchEffect(() => {
     else document.documentElement.style.removeProperty(`--syntax-${name}`)
   }
   document.documentElement.style.setProperty('--theme-primary', theme.value.token.colorPrimary)
-  const button = (theme.value.components && theme.value.components.Button) || {}
-  document.documentElement.toggleAttribute('data-round-buttons', (button.borderRadius || 0) >= 16)
   // NOTE: "only" keeps the forced dark mode of the browser away from the chosen theme.
   const scheme = dark.value ? 'only dark' : 'only light'
   document.documentElement.style.colorScheme = scheme

@@ -8,8 +8,8 @@
     `delta`, clamped (`config.moveItem`). Outbounds show traffic like Inbounds
     (`TrafficCell.vue`); traffic and rates use tabular digits with a fixed minimum width in
     tables, Dashboard and the header. The header badge turns red with ! when an enabled
-    outbound is down or failed, yellow while one reconnects. Small icon buttons in themes
-    with round buttons (Material 3, X, LinkedIn) are 30 px.
+    outbound is down or failed, yellow while one reconnects. Icon-only buttons in all themes
+    are 30 px (small) and 38 px (default), with the icon centered.
 - [ ] **Retake the doc pictures with the theme menu button**
   - `themes.png` and `themes-menu.png` were taken in a sandbox (fake `ip` and `mihomo`, no
     traffic); the other pictures still show the old 💡 button. Run `make screenshots`.
