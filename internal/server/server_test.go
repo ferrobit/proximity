@@ -100,6 +100,13 @@ func login(t *testing.T, server *Server, name string, password string) *http.Coo
 	return cookie
 }
 
+func send(t *testing.T, server *Server, cookie *http.Cookie, method string, path string,
+	body any) map[string]any {
+	code, result, _ := call(t, server, cookie, method, path, body)
+	require.Equal(t, http.StatusOK, code, result)
+	return result
+}
+
 func TestNew_Problems(t *testing.T) {
 	directory := t.TempDir()
 	blocker := filepath.Join(directory, "file")
@@ -907,6 +914,110 @@ func TestServer_Outbounds(t *testing.T) {
 		code, _, _ = call(t, server, admin, http.MethodDelete, "/api/outbounds/HTTP%201", nil)
 		require.Equal(t, http.StatusOK, code)
 		require.Len(t, server.store.Snapshot().Outbounds, 4)
+	}
+}
+
+func TestServer_Persistence(t *testing.T) {
+	server := makeServer(t)
+	admin := login(t, server, "admin", "secret123")
+	recovery := &config.Recovery{Enabled: false, Delay: 77, Attempts: 5}
+	monitoring := &config.Monitoring{Enabled: false, Interval: 44, Timeout: 7, Retries: 6,
+		Target: "9.9.9.9:53"}
+	dns := config.DNSOptions{Servers: []string{"10.1.1.1", "tls://1.1.1.1"}, Exit: config.ViaHost}
+	for _, outbound := range []config.Outbound{
+		{ID: "H", Type: config.TypeHost, Host: &config.HostOptions{Mode: config.HostInterface,
+			Interface: "lo", Gateway: "127.0.0.2"}},
+		{ID: "S", Type: config.TypeSocks5, Socks5: &config.Socks5Options{Server: "s.test",
+			Port: 1081, Username: "u", Password: "p", TLS: true, SkipCertVerify: true}},
+		{ID: "P", Type: config.TypeHTTP, HTTP: &config.HTTPOptions{Server: "h.test", Port: 3129,
+			HTTPSServer: "hs.test", HTTPSPort: 3130, FTPServer: "f.test", FTPPort: 3131,
+			Username: "u", Password: "p", TLS: true, SkipCertVerify: true}},
+		{ID: "V", Type: config.TypeOpenVPN, Monitoring: monitoring,
+			OpenVPN: &config.OpenVPNOptions{Config: sampleOpenVPN, Username: "u", Password: "p",
+				OTPKey: "JBSWY3DPEHPK3PXP", OTPMode: config.OTPAppend, KeyPassword: "k",
+				UseRoutes: true}},
+		{ID: "A", Type: config.TypeAmneziaWG, Monitoring: monitoring,
+			AmneziaWG: &config.AmneziaWGOptions{Config: sampleTunnel, UseRoutes: true}}} {
+		outbound.Attempts, outbound.ReconnectTimeout, outbound.Verbose = 9, 33, true
+		outbound.Recovery, outbound.DNS = recovery, dns
+		send(t, server, admin, http.MethodPost, "/api/outbounds", outbound)
+	}
+	send(t, server, admin, http.MethodPost, "/api/outbounds", map[string]any{"id": "D",
+		"type": "openvpn", "openvpn": map[string]any{"config": sampleOpenVPN}})
+	send(t, server, admin, http.MethodPost, "/api/outbounds", map[string]any{"id": "W",
+		"type": "amneziawg", "amneziawg": map[string]any{"config": sampleTunnel}})
+	snapshot := server.store.Snapshot()
+	require.False(t, snapshot.Outbounds[3].OpenVPN.UseDNS)
+	require.False(t, snapshot.Outbounds[4].AmneziaWG.UseDNS)
+	require.True(t, snapshot.Outbounds[5].OpenVPN.UseDNS)
+	require.True(t, snapshot.Outbounds[6].AmneziaWG.UseDNS)
+	send(t, server, admin, http.MethodPost, "/api/fallbacks", config.Fallback{ID: "F",
+		Outbounds: []string{"S", "P"}, URL: "https://x.test/", Interval: 77})
+	send(t, server, admin, http.MethodPost, "/api/routes", config.Route{ID: "R1",
+		Directive: "DOMAIN-SUFFIX", Target: "F", Params: []string{"a.test"}})
+	send(t, server, admin, http.MethodPost, "/api/inbounds", config.Inbound{ID: "I1",
+		Type: config.TypeSocks5, Attempts: 8, ReconnectTimeout: 22, Recovery: recovery,
+		Verbose: true, Port: 7810, Outbound: "S", Anonymous: true,
+		Users:  []config.InboundUser{{Name: "al", Password: "pw"}},
+		Socks5: &config.Socks5Server{Listen: "127.0.0.1", TLS: true}})
+	send(t, server, admin, http.MethodPost, "/api/inbounds", map[string]any{"id": "I2",
+		"type": "openvpn", "attempts": 7, "reconnect_timeout": 21, "verbose": true, "port": 7811,
+		"outbound": config.ViaHost, "users": []any{map[string]any{"enabled": true, "name": "bob",
+			"password": "builder"}}, "openvpn": map[string]any{"server": "vpn.my.test",
+			"public_port": 11194, "listen": "0.0.0.0", "protocol": "tcp", "network": "10.99.0.0/24",
+			"redirect_gateway": false, "routes": []string{"192.168.5.0/24"},
+			"dns": []string{"10.99.0.1"}, "client_to_client": true, "max_clients": 9,
+			"keepalive_interval": 11, "keepalive_timeout": 66, "renegotiation": 1234, "mtu": 1400,
+			"ciphers": "AES-128-GCM", "digest": "SHA512", "tls_version": "1.3", "verbosity": 5,
+			"otp": true}})
+	settings := send(t, server, admin, http.MethodGet, "/api/settings", nil)
+	for name, value := range map[string]any{"mixed_port": 7999, "bind_address": "127.0.0.1",
+		"default_target": "V", "log_level": "debug", "ipv6": true, "anonymous_dashboard": false,
+		"connectivity_checks": false, "probe_target": "8.8.8.8:53", "check_interval": 61,
+		"capture": false, "ping_filter": false, "unreachable_limit": 55,
+		"unreachable_lifetime": 3601, "autostart": false, "log_lines": 444,
+		"verbose_log_lines": 4444, "clear_log_on_restart": false, "time_manual": true,
+		"time_servers": []string{"ntp.test"}, "time_tolerance": 3, "time_interval": 7200,
+		"time_wait": 30, "dns": map[string]any{"servers": []string{"9.9.9.9"}, "exit": "S"}} {
+		settings[name] = value
+	}
+	send(t, server, admin, http.MethodPut, "/api/settings", settings)
+	original := server.store.Snapshot()
+	original.Secret, original.Users = "", nil
+	for _, kind := range []string{"outbounds", "inbounds", "fallbacks", "routes"} {
+		body := send(t, server, admin, http.MethodGet, "/api/"+kind, nil)
+		views, key := body[kind], "id"
+		if kind == "fallbacks" {
+			views = body["list"]
+		} else if kind == "routes" {
+			key = "key"
+		}
+		for _, item := range views.([]any) {
+			view := item.(map[string]any)
+			for _, name := range []string{"status", "traffic", "usage", "redacted"} {
+				delete(view, name)
+			}
+			send(t, server, admin, http.MethodPut, "/api/"+kind+"/"+url.PathEscape(view[key].(string)),
+				view)
+		}
+	}
+	snapshot = server.store.Snapshot()
+	snapshot.Secret, snapshot.Users = "", nil
+	require.Equal(t, original, snapshot)
+	{
+		backup := send(t, server, admin, http.MethodGet, "/api/backup", nil)
+		other := makeServer(t)
+		send(t, other, login(t, other, "admin", "secret123"), http.MethodPost, "/api/backup", backup)
+		snapshot := other.store.Snapshot()
+		snapshot.Secret, snapshot.Users = "", nil
+		require.Equal(t, original, snapshot)
+	}
+	{
+		store, err := config.Open(filepath.Dir(server.statePath))
+		require.NoError(t, err)
+		snapshot := store.Snapshot()
+		snapshot.Secret, snapshot.Users = "", nil
+		require.Equal(t, original, snapshot)
 	}
 }
 

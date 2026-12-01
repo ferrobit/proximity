@@ -94,7 +94,7 @@ it:
    re-checks transparent capture. Every 30 s the counters are saved to `state.json`.
 4. Outbound state changes (e.g. a tunnel goes up or down) trigger step 2 again, so
    fallbacks always contain the outbounds that currently work.
-5. When the router is stopped (Settings → Router service), synchronization stops mihomo
+5. When the router is stopped (Settings → Service), synchronization stops mihomo
    (no automatic restart), all outbounds and inbounds and host traffic capture. At startup the router runs only when
    `autostart` is on and `router.json` says it was running.
 6. Services keep a journal (`services.json`): `running`, `stopped` or `failed` with the

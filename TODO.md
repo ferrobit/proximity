@@ -466,6 +466,18 @@ document `proximity-openvpn-test-report.md`.
 
 ## Configuration
 
+- [x] **Defaults of a new outbound; every setting survives export, import and a restart**
+  - Done: `use_dns` of OpenVPN and AmneziaWG is `true` when the field is absent (the API, a
+    backup made by hand), as the dialog does; an explicit `false` is kept
+    (`TestOutbound_DefaultDNS`).
+  - Checked (`TestServer_Persistence`): every field of every outbound type, a fallback, a
+    route, both inbound types and all settings set to values other than the defaults; then
+    GET and PUT back of each element (what a switch in a list sends), export and import
+    into a clean server, reading `proximity.json` again: the configuration is equal every
+    time. Not in a backup by design: users and the session secret. Stopped services and the
+    router state are kept in `/config` (`services.json`, `router.json`) and survive a
+    restart of the container.
+
 - [x] **Start with a partly invalid configuration**
   - Done: a block that cannot be read or checked is dropped, the rest
     starts. The message at the top of the page lists what was dropped

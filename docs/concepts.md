@@ -103,7 +103,7 @@ reference has every directive, the normalization of the input, warnings and reci
 
 ## Backup and restore
 
-**Settings → [Backup and Restore]**: *Export configuration* saves one JSON file (outbounds
+**Settings → Service → [Backup and Restore]**: *Export configuration* saves one JSON file (outbounds
 and inbounds with passwords, VPN keys and certificates, fallbacks, routes, settings);
 *Import configuration* replaces the current ones. User accounts are not included. When an
 Operator imports a file, Settings stay unchanged.

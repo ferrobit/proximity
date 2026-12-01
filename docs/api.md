@@ -112,7 +112,8 @@ Outbound object (fields depend on `type`):
 | `openvpn` | `openvpn: {config, username, password, otp_key, otp_mode: "challenge" \| "append", key_password, use_dns, use_routes}` |
 | `amneziawg` | `amneziawg: {config, use_dns, use_routes}` |
 
-Tunnels also take `monitoring: {enabled, interval, timeout, retries, target}`.
+Tunnels also take `monitoring: {enabled, interval, timeout, retries, target}`. `use_dns`
+is `true` when omitted, as in the dialog; an explicit `false` is kept.
 
 Every outbound takes `dns: {servers: [...], exit}` — the DNS servers for the domains
 routed to it. A server is `8.8.8.8`, `8.8.8.8:5353`, `udp://`, `tcp://` (address only),

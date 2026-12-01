@@ -2,6 +2,7 @@ package config
 
 import (
 	"encoding/base32"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -576,6 +577,18 @@ func (proxy *HTTPOptions) validate() error {
 	return nil
 }
 
+// NOTE: The DNS servers of a tunnel are used unless switched off: an outbound added through
+// the API or a backup without the field gets them, as the dialog does.
+func (options *OpenVPNOptions) UnmarshalJSON(data []byte) error {
+	type plain OpenVPNOptions
+	result := plain{UseDNS: true}
+	if err := json.Unmarshal(data, &result); err != nil {
+		return fmt.Errorf("failed to decode OpenVPN options: %w", err)
+	}
+	*options = OpenVPNOptions(result)
+	return nil
+}
+
 func (options *OpenVPNOptions) validate() error {
 	text := "\n" + strings.ReplaceAll(options.Config, "\r", "")
 	if !strings.Contains(text, "\nremote ") && !strings.Contains(text, "\nremote\t") {
@@ -589,6 +602,16 @@ func (options *OpenVPNOptions) validate() error {
 	if _, err := base32.StdEncoding.DecodeString(options.OTPKey + padding); err != nil {
 		return fmt.Errorf("failed to decode OTP key: %w", err)
 	}
+	return nil
+}
+
+func (options *AmneziaWGOptions) UnmarshalJSON(data []byte) error {
+	type plain AmneziaWGOptions
+	result := plain{UseDNS: true}
+	if err := json.Unmarshal(data, &result); err != nil {
+		return fmt.Errorf("failed to decode AmneziaWG options: %w", err)
+	}
+	*options = AmneziaWGOptions(result)
 	return nil
 }
 

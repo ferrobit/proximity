@@ -1,168 +1,174 @@
 <template>
   <div>
     <h2 class="pane-title"><SettingOutlined /> Settings</h2>
-    <div>
-      <h3 class="pane-subtitle"><PoweroffOutlined /> Router service</h3>
-      <a-card size="small" class="settings-card">
-        <div class="service">
-          <div class="service-state">
-            <a-badge :status="service.badge" />
-            <b>{{ service.text }}</b>
-            <span v-if="router && router.running && router.version" class="muted">mihomo {{ router.version }}</span>
-            <span v-if="router && router.restarts" class="muted">· unexpected exits: {{ router.restarts }}</span>
+    <a-tabs v-model:active-key="tab" class="settings-tabs">
+      <a-tab-pane key="service">
+        <template #tab><PoweroffOutlined /> Service</template>
+        <h3 class="pane-subtitle"><PoweroffOutlined /> Router service</h3>
+        <a-card size="small" class="settings-card">
+          <div class="service">
+            <div class="service-state">
+              <a-badge :status="service.badge" />
+              <b>{{ service.text }}</b>
+              <span v-if="router && router.running && router.version" class="muted">mihomo {{ router.version }}</span>
+              <span v-if="router && router.restarts" class="muted">· unexpected exits: {{ router.restarts }}</span>
+            </div>
+            <a-space v-if="canEdit()" wrap>
+              <a-button type="primary" :disabled="!router || router.running || !!acting" :loading="acting === 'start'" @click="control('start')">
+                <template #icon><PlayCircleOutlined /></template>Start</a-button>
+              <a-popconfirm ok-text="Stop" ok-type="danger" :disabled="!router || router.stopped || !!acting" @confirm="control('stop')"
+                title="Stop the router?" description="The proxy port, inbounds and VPN outbounds stop, host traffic is no longer captured.">
+                <a-button danger :disabled="!router || router.stopped || !!acting" :loading="acting === 'stop'">
+                  <template #icon><PauseCircleOutlined /></template>Stop</a-button>
+              </a-popconfirm>
+              <a-button :disabled="!router || !!acting" :loading="acting === 'restart'" @click="control('restart')">
+                <template #icon><ReloadOutlined /></template>Restart</a-button>
+            </a-space>
           </div>
-          <a-space v-if="canEdit()" wrap>
-            <a-button type="primary" :disabled="!router || router.running || !!acting" :loading="acting === 'start'" @click="control('start')">
-              <template #icon><PlayCircleOutlined /></template>Start</a-button>
-            <a-popconfirm ok-text="Stop" ok-type="danger" :disabled="!router || router.stopped || !!acting" @confirm="control('stop')"
-              title="Stop the router?" description="The proxy port, inbounds and VPN outbounds stop, host traffic is no longer captured.">
-              <a-button danger :disabled="!router || router.stopped || !!acting" :loading="acting === 'stop'">
-                <template #icon><PauseCircleOutlined /></template>Stop</a-button>
-            </a-popconfirm>
-            <a-button :disabled="!router || !!acting" :loading="acting === 'restart'" @click="control('restart')">
-              <template #icon><ReloadOutlined /></template>Restart</a-button>
-          </a-space>
-        </div>
-        <a-alert v-if="service.problem" type="error" show-icon :message="service.problem" class="service-alert" />
-        <div class="service-autostart">
-          <a-checkbox :checked="form.autostart" :disabled="!isAdmin() || saving" @change="setAutostart($event.target.checked)">Start the router when the container starts</a-checkbox>
-          <div class="muted service-hint">The router starts only if it was running when the container stopped. When the option is off, the router stays stopped after a container restart.</div>
-        </div>
-      </a-card>
-    </div>
-    <div class="pane-section">
-      <h3 class="pane-subtitle"><DeploymentUnitOutlined /> Router</h3>
-      <a-card size="small" class="settings-card">
-        <a-form ref="formRef" layout="vertical" :model="form" :disabled="!isAdmin()">
-          <a-divider orientation="left" style="margin-top: 0"><ApiOutlined /> Proxy</a-divider>
-          <a-row :gutter="16">
-            <a-col :span="8"><a-form-item label="Proxy port (HTTP + SOCKS5)" name="mixed_port" :rules="[{ required: true, type: 'number', min: 1, max: 65535, message: '1…65535' }]"
-              :extra="session.host_network ? 'Listens on the host directly' : 'Must match the port published by Docker'"><a-input-number v-model:value="form.mixed_port" style="width: 100%" /></a-form-item></a-col>
-            <a-col :span="8"><a-form-item label="Bind address" name="bind_address" :rules="[{ required: true, pattern: /^\*$|^(\d{1,3}\.){3}\d{1,3}$|^[0-9a-fA-F:]+$/, message: '* or IP address' }]"
-              :extra="session.host_network ? 'Overridden by PROXIMITY_PROXY_BIND when it is set' : '* listens on all addresses'"><a-input v-model:value="form.bind_address" /></a-form-item></a-col>
-            <a-col :span="8"><a-form-item label="Router log level" name="log_level">
-              <a-select v-model:value="form.log_level" :options="['silent', 'error', 'warning', 'info', 'debug'].map((value) => ({ value }))" /></a-form-item></a-col>
-          </a-row>
-          <a-form-item :extra="session.host_network
-            ? 'Linux host network: programs need no proxy settings, every outgoing connection is checked against the routes'
-            : 'Available only when the container uses the host network (Linux, docker-compose.yml)'">
-            <a-checkbox v-model:checked="form.capture" :disabled="!isAdmin() || !session.host_network">Route all outgoing connections of the host through Proximity</a-checkbox>
-          </a-form-item>
-          <a-form-item extra="Ping cannot pass a proxy: it goes out directly only where the route is DIRECT or HOST and through the tunnel for OpenVPN and AmneziaWG routes, other addresses do not answer. Off: every ping of the host leaves directly, past the routes">
-            <a-checkbox v-model:checked="form.ping_filter" :disabled="!isAdmin() || !session.host_network || !form.capture">Keep ping of the host on its routes</a-checkbox>
-          </a-form-item>
-          <a-form-item extra="Enable when the host has IPv6 connectivity, otherwise IPv6 traffic bypasses the routes">
-            <a-checkbox v-model:checked="form.ipv6">IPv6</a-checkbox>
-          </a-form-item>
-          <a-divider orientation="left"><GlobalOutlined /> DNS</a-divider>
-          <a-row :gutter="16">
-            <a-col :span="14"><a-form-item label="Default DNS servers" name="dns_text" :rules="[{ validator: checkServers }]"
-              :extra="`For the domains that no outbound with its own DNS servers takes, and for the names in the settings. ${serversHint}`">
-              <a-textarea v-model:value="form.dns_text" :auto-size="{ minRows: 2, maxRows: 8 }" placeholder="Empty: the resolver of the system" spellcheck="false" /></a-form-item></a-col>
-            <a-col :span="10"><a-form-item label="Send the queries through" extra="Host: directly. Router: the routes decide by the address of the server. An outbound or a fallback: through it">
-              <a-select v-model:value="form.dns_exit" :options="exitOptions(targets)" :disabled="!isAdmin() || !form.dns_text.trim()" /></a-form-item></a-col>
-          </a-row>
-          <a-divider orientation="left"><HeartOutlined /> Connectivity checks</a-divider>
-          <a-form-item extra="Periodically opens a TCP connection through HOST outbounds and to proxy servers to detect their state">
-            <a-checkbox v-model:checked="form.connectivity_checks">Enable connectivity checks</a-checkbox>
-          </a-form-item>
-          <a-row :gutter="16">
-            <a-col :span="12"><a-form-item label="Probe target (host:port)" name="probe_target" :rules="[{ required: true, pattern: /^[^\s:]+:\d{1,5}$/, message: 'host:port expected' }]"
-              extra="Used to check HOST outbounds"><a-input v-model:value="form.probe_target" :disabled="!isAdmin() || !form.connectivity_checks" /></a-form-item></a-col>
-            <a-col :span="12"><a-form-item label="Check interval, seconds" name="check_interval" :rules="[{ required: true, type: 'number', min: 5, max: 3600, message: '5…3600' }]">
-              <a-input-number v-model:value="form.check_interval" style="width: 100%" :disabled="!isAdmin() || !form.connectivity_checks" /></a-form-item></a-col>
-          </a-row>
-          <a-divider orientation="left"><StopOutlined /> Unreachable routes</a-divider>
-          <a-row :gutter="16">
-            <a-col :span="12"><a-form-item label="Maximum count" name="unreachable_limit" :rules="[{ required: true, type: 'number', min: 1, max: 10000, message: '1…10000' }]"
-              extra="When the list is full the oldest entries are removed"><a-input-number v-model:value="form.unreachable_limit" style="width: 100%" /></a-form-item></a-col>
-            <a-col :span="12"><a-form-item label="Maximum lifetime" name="lifetime" :rules="[{ validator: checkLifetime }]"
-              extra="Entries that did not repeat for this time are removed (1 minute … 365 days)">
-              <a-input-group compact>
-                <a-input-number v-model:value="form.lifetime" :min="1" style="width: 60%" />
-                <a-select v-model:value="form.lifetime_unit" style="width: 40%" :options="lifetimeUnits" />
-              </a-input-group>
-            </a-form-item></a-col>
-          </a-row>
-          <a-button v-if="isAdmin()" type="primary" :loading="busy" @click="save"><template #icon><SaveOutlined /></template>Save settings</a-button>
-          <a-alert v-else type="info" show-icon message="Only an administrator can change settings." />
-        </a-form>
-      </a-card>
-    </div>
-    <div class="pane-section">
-      <h3 class="pane-subtitle"><AppstoreOutlined /> Miscellaneous</h3>
-      <a-card size="small" class="settings-card">
-        <a-form ref="miscRef" layout="vertical" :model="misc" :disabled="!isAdmin()">
-          <a-divider orientation="left" style="margin-top: 0"><ClockCircleOutlined /> Time synchronization</a-divider>
-          <div class="time-status">
-            <a-badge :status="timeView.badge" :text="timeView.title" />
-            <span class="muted">{{ time.message }}</span>
-            <span class="muted" v-if="time.checked">· checked {{ ago(time.checked) }}</span>
-            <a-button v-if="canEdit()" size="small" :disabled="false" :loading="checkingTime" @click="checkTime">
-              <template #icon><SyncOutlined /></template>Check now</a-button>
+          <a-alert v-if="service.problem" type="error" show-icon :message="service.problem" class="service-alert" />
+          <div class="service-autostart">
+            <a-checkbox :checked="form.autostart" :disabled="!isAdmin() || saving" @change="setAutostart($event.target.checked)">Start the router when the container starts</a-checkbox>
+            <div class="muted service-hint">The router starts only if it was running when the container stopped. When the option is off, the router stays stopped after a container restart.</div>
           </div>
-          <a-form-item extra="Proximity compares the host clock with NTP servers and never changes it. When the host clock is wrong, OpenVPN clients and servers run with Proximity's own time: certificates and one-time codes (TOTP) need exact time.">
-            <a-checkbox :checked="!misc.time_manual" @change="misc.time_manual = !$event.target.checked">Synchronize automatically</a-checkbox>
-          </a-form-item>
-          <p v-if="!misc.time_manual" class="muted">NTP servers {{ defaultTimeServers.join(', ') }}; allowed deviation of the host clock 1 s; checked every hour.</p>
-          <a-row v-else :gutter="16">
-            <a-col :span="12"><a-form-item label="NTP servers" name="time_servers"
-              :rules="[{ required: true, type: 'array', min: 1, max: 10, message: '1…10 servers' }]" extra="Host name or IP address, optionally with :port">
-              <a-select v-model:value="misc.time_servers" mode="tags" :open="false" :token-separators="[',', ' ']" placeholder="time.example.com" /></a-form-item></a-col>
-            <a-col :span="6"><a-form-item label="Allowed deviation, seconds" name="time_tolerance"
-              :rules="[{ required: true, type: 'number', min: 1, max: 600, message: '1…600' }]" extra="A larger deviation switches to Proximity's own time">
-              <a-input-number v-model:value="misc.time_tolerance" style="width: 100%" /></a-form-item></a-col>
-            <a-col :span="6"><a-form-item label="Check interval, seconds" name="time_interval"
-              :rules="[{ required: true, type: 'number', min: 60, max: 86400, message: '60…86400' }]">
-              <a-input-number v-model:value="misc.time_interval" style="width: 100%" /></a-form-item></a-col>
-          </a-row>
-          <a-row :gutter="16">
-            <a-col :span="12"><a-form-item label="Wait for synchronization, seconds" name="time_wait"
-              :rules="[{ required: true, type: 'number', min: 5, max: 600, message: '5…600' }]"
-              extra="OpenVPN starts only with synchronized time; after this wait the connection fails (5…600)">
-              <a-input-number v-model:value="misc.time_wait" style="width: 100%" /></a-form-item></a-col>
-          </a-row>
-          <a-divider orientation="left"><FileTextOutlined /> Event log</a-divider>
-          <a-row :gutter="16">
-            <a-col :span="12"><a-form-item label="Lines to keep in normal mode" name="log_lines" :rules="logLineRules"
-              extra="Log of a connection with Verbose off (10…100000)"><a-input-number v-model:value="misc.log_lines" style="width: 100%" /></a-form-item></a-col>
-            <a-col :span="12"><a-form-item label="Lines to keep in Verbose mode" name="verbose_log_lines" :rules="logLineRules"
-              extra="Log of a connection with Verbose on (10…100000)"><a-input-number v-model:value="misc.verbose_log_lines" style="width: 100%" /></a-form-item></a-col>
-          </a-row>
-          <p class="muted">The limits apply to the logs of outbounds and inbounds at once: older lines are removed, connections are not restarted.</p>
-          <a-form-item name="clear_log_on_restart"
-            extra="The log of an outbound or inbound is emptied when you press Start or Restart. Automatic reconnections, the restart of the router and changed settings keep the log">
-            <a-checkbox v-model:checked="misc.clear_log_on_restart">Clear the log when a connection is started or restarted</a-checkbox>
-          </a-form-item>
-          <a-button v-if="isAdmin()" type="primary" :loading="savingMisc" @click="saveMisc"><template #icon><SaveOutlined /></template>Save settings</a-button>
-        </a-form>
-      </a-card>
-    </div>
-    <Users v-if="isAdmin()" @changed="reload" />
-    <div v-if="canEdit()" class="pane-section">
-      <h3 class="pane-subtitle"><DatabaseOutlined /> Backup and Restore</h3>
-      <a-card size="small" class="settings-card">
-        <p class="muted">
-          The file contains outbounds, inbounds (with passwords, VPN keys and certificates), fallbacks, routes and settings. User accounts are not included.
-          <span v-if="!isAdmin()">Import by an operator keeps the current settings.</span>
-        </p>
-        <a-space wrap>
-          <a-button :loading="exporting" @click="exportBackup"><template #icon><DownloadOutlined /></template>Export configuration</a-button>
-          <a-upload :before-upload="importBackup" :show-upload-list="false" accept=".json,application/json">
-            <a-button :loading="importing"><template #icon><UploadOutlined /></template>Import configuration</a-button>
-          </a-upload>
-        </a-space>
-      </a-card>
-    </div>
+        </a-card>
+        <div v-if="canEdit()" class="pane-section">
+          <h3 class="pane-subtitle"><DatabaseOutlined /> Backup and Restore</h3>
+          <a-card size="small" class="settings-card">
+            <p class="muted">
+              The file contains outbounds, inbounds (with passwords, VPN keys and certificates), fallbacks, routes and settings. User accounts are not included.
+              <span v-if="!isAdmin()">Import by an operator keeps the current settings.</span>
+            </p>
+            <a-space wrap>
+              <a-button :loading="exporting" @click="exportBackup"><template #icon><DownloadOutlined /></template>Export configuration</a-button>
+              <a-upload :before-upload="importBackup" :show-upload-list="false" accept=".json,application/json">
+                <a-button :loading="importing"><template #icon><UploadOutlined /></template>Import configuration</a-button>
+              </a-upload>
+            </a-space>
+          </a-card>
+        </div>
+      </a-tab-pane>
+      <a-tab-pane key="router">
+        <template #tab><DeploymentUnitOutlined /> Router</template>
+        <a-card size="small" class="settings-card">
+          <a-form ref="formRef" layout="vertical" :model="form" :disabled="!isAdmin()">
+            <a-divider orientation="left" style="margin-top: 0"><ApiOutlined /> Proxy</a-divider>
+            <a-row :gutter="16">
+              <a-col :span="8"><a-form-item label="Proxy port (HTTP + SOCKS5)" name="mixed_port" :rules="[{ required: true, type: 'number', min: 1, max: 65535, message: '1…65535' }]"
+                :extra="session.host_network ? 'Listens on the host directly' : 'Must match the port published by Docker'"><a-input-number v-model:value="form.mixed_port" style="width: 100%" /></a-form-item></a-col>
+              <a-col :span="8"><a-form-item label="Bind address" name="bind_address" :rules="[{ required: true, pattern: /^\*$|^(\d{1,3}\.){3}\d{1,3}$|^[0-9a-fA-F:]+$/, message: '* or IP address' }]"
+                :extra="session.host_network ? 'Overridden by PROXIMITY_PROXY_BIND when it is set' : '* listens on all addresses'"><a-input v-model:value="form.bind_address" /></a-form-item></a-col>
+              <a-col :span="8"><a-form-item label="Router log level" name="log_level">
+                <a-select v-model:value="form.log_level" :options="['silent', 'error', 'warning', 'info', 'debug'].map((value) => ({ value }))" /></a-form-item></a-col>
+            </a-row>
+            <a-form-item :extra="session.host_network
+              ? 'Linux host network: programs need no proxy settings, every outgoing connection is checked against the routes'
+              : 'Available only when the container uses the host network (Linux, docker-compose.yml)'">
+              <a-checkbox v-model:checked="form.capture" :disabled="!isAdmin() || !session.host_network">Route all outgoing connections of the host through Proximity</a-checkbox>
+            </a-form-item>
+            <a-form-item extra="Ping cannot pass a proxy: it goes out directly only where the route is DIRECT or HOST and through the tunnel for OpenVPN and AmneziaWG routes, other addresses do not answer. Off: every ping of the host leaves directly, past the routes">
+              <a-checkbox v-model:checked="form.ping_filter" :disabled="!isAdmin() || !session.host_network || !form.capture">Keep ping of the host on its routes</a-checkbox>
+            </a-form-item>
+            <a-form-item extra="Enable when the host has IPv6 connectivity, otherwise IPv6 traffic bypasses the routes">
+              <a-checkbox v-model:checked="form.ipv6">IPv6</a-checkbox>
+            </a-form-item>
+            <a-divider orientation="left"><GlobalOutlined /> DNS</a-divider>
+            <a-row :gutter="16">
+              <a-col :span="14"><a-form-item label="Default DNS servers" name="dns_text" :rules="[{ validator: checkServers }]"
+                :extra="`For the domains that no outbound with its own DNS servers takes, and for the names in the settings. ${serversHint}`">
+                <a-textarea v-model:value="form.dns_text" :auto-size="{ minRows: 2, maxRows: 8 }" placeholder="Empty: the resolver of the system" spellcheck="false" /></a-form-item></a-col>
+              <a-col :span="10"><a-form-item label="Send the queries through" extra="Host: directly. Router: the routes decide by the address of the server. An outbound or a fallback: through it">
+                <a-select v-model:value="form.dns_exit" :options="exitOptions(targets)" :disabled="!isAdmin() || !form.dns_text.trim()" /></a-form-item></a-col>
+            </a-row>
+            <a-divider orientation="left"><HeartOutlined /> Connectivity checks</a-divider>
+            <a-form-item extra="Periodically opens a TCP connection through HOST outbounds and to proxy servers to detect their state">
+              <a-checkbox v-model:checked="form.connectivity_checks">Enable connectivity checks</a-checkbox>
+            </a-form-item>
+            <a-row :gutter="16">
+              <a-col :span="12"><a-form-item label="Probe target (host:port)" name="probe_target" :rules="[{ required: true, pattern: /^[^\s:]+:\d{1,5}$/, message: 'host:port expected' }]"
+                extra="Used to check HOST outbounds"><a-input v-model:value="form.probe_target" :disabled="!isAdmin() || !form.connectivity_checks" /></a-form-item></a-col>
+              <a-col :span="12"><a-form-item label="Check interval, seconds" name="check_interval" :rules="[{ required: true, type: 'number', min: 5, max: 3600, message: '5…3600' }]">
+                <a-input-number v-model:value="form.check_interval" style="width: 100%" :disabled="!isAdmin() || !form.connectivity_checks" /></a-form-item></a-col>
+            </a-row>
+            <a-divider orientation="left"><StopOutlined /> Unreachable routes</a-divider>
+            <a-row :gutter="16">
+              <a-col :span="12"><a-form-item label="Maximum count" name="unreachable_limit" :rules="[{ required: true, type: 'number', min: 1, max: 10000, message: '1…10000' }]"
+                extra="When the list is full the oldest entries are removed"><a-input-number v-model:value="form.unreachable_limit" style="width: 100%" /></a-form-item></a-col>
+              <a-col :span="12"><a-form-item label="Maximum lifetime" name="lifetime" :rules="[{ validator: checkLifetime }]"
+                extra="Entries that did not repeat for this time are removed (1 minute … 365 days)">
+                <a-input-group compact>
+                  <a-input-number v-model:value="form.lifetime" :min="1" style="width: 60%" />
+                  <a-select v-model:value="form.lifetime_unit" style="width: 40%" :options="lifetimeUnits" />
+                </a-input-group>
+              </a-form-item></a-col>
+            </a-row>
+            <a-button v-if="isAdmin()" type="primary" :loading="busy" @click="save"><template #icon><SaveOutlined /></template>Save settings</a-button>
+            <a-alert v-else type="info" show-icon message="Only an administrator can change settings." />
+          </a-form>
+        </a-card>
+      </a-tab-pane>
+      <a-tab-pane v-if="isAdmin()" key="users">
+        <template #tab><TeamOutlined /> Users</template>
+        <Users @changed="reload" />
+      </a-tab-pane>
+      <a-tab-pane key="misc">
+        <template #tab><AppstoreOutlined /> Miscellaneous</template>
+        <a-card size="small" class="settings-card">
+          <a-form ref="miscRef" layout="vertical" :model="misc" :disabled="!isAdmin()">
+            <a-divider orientation="left" style="margin-top: 0"><ClockCircleOutlined /> Time synchronization</a-divider>
+            <div class="time-status">
+              <a-badge :status="timeView.badge" :text="timeView.title" />
+              <span class="muted">{{ time.message }}</span>
+              <span class="muted" v-if="time.checked">· checked {{ ago(time.checked) }}</span>
+              <a-button v-if="canEdit()" size="small" :disabled="false" :loading="checkingTime" @click="checkTime">
+                <template #icon><SyncOutlined /></template>Check now</a-button>
+            </div>
+            <a-form-item extra="Proximity compares the host clock with NTP servers and never changes it. When the host clock is wrong, OpenVPN clients and servers run with Proximity's own time: certificates and one-time codes (TOTP) need exact time.">
+              <a-checkbox :checked="!misc.time_manual" @change="misc.time_manual = !$event.target.checked">Synchronize automatically</a-checkbox>
+            </a-form-item>
+            <p v-if="!misc.time_manual" class="muted">NTP servers {{ defaultTimeServers.join(', ') }}; allowed deviation of the host clock 1 s; checked every hour.</p>
+            <a-row v-else :gutter="16">
+              <a-col :span="12"><a-form-item label="NTP servers" name="time_servers"
+                :rules="[{ required: true, type: 'array', min: 1, max: 10, message: '1…10 servers' }]" extra="Host name or IP address, optionally with :port">
+                <a-select v-model:value="misc.time_servers" mode="tags" :open="false" :token-separators="[',', ' ']" placeholder="time.example.com" /></a-form-item></a-col>
+              <a-col :span="6"><a-form-item label="Allowed deviation, seconds" name="time_tolerance"
+                :rules="[{ required: true, type: 'number', min: 1, max: 600, message: '1…600' }]" extra="A larger deviation switches to Proximity's own time">
+                <a-input-number v-model:value="misc.time_tolerance" style="width: 100%" /></a-form-item></a-col>
+              <a-col :span="6"><a-form-item label="Check interval, seconds" name="time_interval"
+                :rules="[{ required: true, type: 'number', min: 60, max: 86400, message: '60…86400' }]">
+                <a-input-number v-model:value="misc.time_interval" style="width: 100%" /></a-form-item></a-col>
+            </a-row>
+            <a-row :gutter="16">
+              <a-col :span="12"><a-form-item label="Wait for synchronization, seconds" name="time_wait"
+                :rules="[{ required: true, type: 'number', min: 5, max: 600, message: '5…600' }]"
+                extra="OpenVPN starts only with synchronized time; after this wait the connection fails (5…600)">
+                <a-input-number v-model:value="misc.time_wait" style="width: 100%" /></a-form-item></a-col>
+            </a-row>
+            <a-divider orientation="left"><FileTextOutlined /> Event log</a-divider>
+            <a-row :gutter="16">
+              <a-col :span="12"><a-form-item label="Lines to keep in normal mode" name="log_lines" :rules="logLineRules"
+                extra="Log of a connection with Verbose off (10…100000)"><a-input-number v-model:value="misc.log_lines" style="width: 100%" /></a-form-item></a-col>
+              <a-col :span="12"><a-form-item label="Lines to keep in Verbose mode" name="verbose_log_lines" :rules="logLineRules"
+                extra="Log of a connection with Verbose on (10…100000)"><a-input-number v-model:value="misc.verbose_log_lines" style="width: 100%" /></a-form-item></a-col>
+            </a-row>
+            <p class="muted">The limits apply to the logs of outbounds and inbounds at once: older lines are removed, connections are not restarted.</p>
+            <a-form-item name="clear_log_on_restart"
+              extra="The log of an outbound or inbound is emptied when you press Start or Restart. Automatic reconnections, the restart of the router and changed settings keep the log">
+              <a-checkbox v-model:checked="misc.clear_log_on_restart">Clear the log when a connection is started or restarted</a-checkbox>
+            </a-form-item>
+            <a-button v-if="isAdmin()" type="primary" :loading="savingMisc" @click="saveMisc"><template #icon><SaveOutlined /></template>Save settings</a-button>
+          </a-form>
+        </a-card>
+      </a-tab-pane>
+    </a-tabs>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { message, Modal } from 'ant-design-vue'
 import {
   ApiOutlined, AppstoreOutlined, ClockCircleOutlined, DatabaseOutlined, DeploymentUnitOutlined, DownloadOutlined, FileTextOutlined, GlobalOutlined, HeartOutlined, PauseCircleOutlined, PlayCircleOutlined,
-  PoweroffOutlined, ReloadOutlined, SaveOutlined, SettingOutlined, StopOutlined, SyncOutlined, UploadOutlined
+  PoweroffOutlined, ReloadOutlined, SaveOutlined, SettingOutlined, StopOutlined, SyncOutlined, TeamOutlined, UploadOutlined
 } from '@ant-design/icons-vue'
 import { api, canEdit, isAdmin, loadSession, session } from '../api'
 import { ago } from '../format'
@@ -171,6 +177,11 @@ import Users from './Users.vue'
 
 const props = defineProps({ overview: { type: Object, default: null } })
 const emit = defineEmits(['refresh'])
+const stored = ref(localStorage.getItem('proximity-settings-tab') || 'service')
+const tab = computed({
+  get: () => isAdmin() || stored.value !== 'users' ? stored.value : 'service',
+  set: (value) => { stored.value = value }
+})
 const actionResults = { start: 'Router started', stop: 'Router stopped', restart: 'Router restarted' }
 const lifetimeUnits = [
   { value: 60, label: 'minutes' },
@@ -395,10 +406,12 @@ function importBackup(file) {
   return false
 }
 
+watch(stored, (value) => localStorage.setItem('proximity-settings-tab', value))
 onMounted(load)
 </script>
 
 <style scoped>
+.settings-tabs :deep(.ant-tabs-nav) { margin-bottom: 16px; }
 .service { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .service-state { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .service-alert { margin-top: 12px; }

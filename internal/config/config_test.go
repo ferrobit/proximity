@@ -1146,6 +1146,33 @@ func TestOutbound_Carrier(t *testing.T) {
 	}
 }
 
+func TestOutbound_DefaultDNS(t *testing.T) {
+	{
+		outbound := Outbound{}
+		require.NoError(t, json.Unmarshal([]byte(`{"type":"openvpn","openvpn":{"config":"x"},`+
+			`"amneziawg":{"config":"y","use_routes":true}}`), &outbound))
+		require.True(t, outbound.OpenVPN.UseDNS)
+		require.False(t, outbound.OpenVPN.UseRoutes)
+		require.Equal(t, "x", outbound.OpenVPN.Config)
+		require.True(t, outbound.AmneziaWG.UseDNS)
+		require.True(t, outbound.AmneziaWG.UseRoutes)
+	}
+	{
+		outbound := Outbound{}
+		require.NoError(t, json.Unmarshal([]byte(`{"openvpn":{"use_dns":false},`+
+			`"amneziawg":{"use_dns":false}}`), &outbound))
+		require.False(t, outbound.OpenVPN.UseDNS)
+		require.False(t, outbound.AmneziaWG.UseDNS)
+	}
+	{
+		outbound := Outbound{}
+		require.ErrorContains(t, json.Unmarshal([]byte(`{"openvpn":{"use_dns":"yes"}}`),
+			&outbound), "failed to decode OpenVPN options")
+		require.ErrorContains(t, json.Unmarshal([]byte(`{"amneziawg":{"config":5}}`), &outbound),
+			"failed to decode AmneziaWG options")
+	}
+}
+
 func TestOutbound_Hosts(t *testing.T) {
 	config := makeConfig(t)
 	hosts := map[string][]string{}

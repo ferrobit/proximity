@@ -262,6 +262,7 @@ const takers = {
   async settings(stage) {
     await openSection(stage, 'settings')
     await stage.page.waitForSelector('.settings-card')
+    await clickText(stage.page, '.settings-tabs .ant-tabs-tab-btn', 'Service')
     await sleep(settleTime)
     // NOTE: The window is as tall as the page, so the fixed parts of the layout stay in place.
     const height = await stage.page.evaluate(() => {

@@ -247,8 +247,8 @@ Tabs: **General**, **OpenVPN**, **Authentication**, **Monitoring**.
   lines and highlights them: directives, protocols and other keywords, host names, IP
   addresses, netmasks and ports, comments, inline block tags, certificates; private keys,
   static keys and the password of `<auth-user-pass>` are shown in red.
-- **Use DNS servers pushed by VPN** — resolve the domains of routes that target this
-  outbound through the VPN's DNS.
+- **Use DNS servers pushed by VPN** (on for a new outbound) — resolve the domains of routes
+  that target this outbound through the VPN's DNS.
 - **Receive routes** — keep a route with the networks announced by the VPN; it is on only
   while the connection is up (see [Routes provided by a VPN](routes.md#routes-provided-by-a-vpn)).
   AmneziaWG has the same switch: its networks are the `AllowedIPs`.
@@ -277,8 +277,8 @@ the server appear in Routes as **Routes of OpenVPN N**.
   app; it is decoded in the browser.
 - **Convert vpn:// key** — paste the `vpn://…` key exported by the Amnezia app and press
   the button: it is replaced with a normal configuration.
-- **Use DNS servers from configuration** — use the `DNS =` servers for the domains routed
-  to this outbound.
+- **Use DNS servers from configuration** (on for a new outbound) — use the `DNS =` servers
+  for the domains routed to this outbound.
 
 ### DNS
 
@@ -637,7 +637,9 @@ min / average / max.
 
 ![Settings](images/settings.png)
 
-The page has five sections.
+The page has tabs like the Dashboard: **Service** (the router service and the backup),
+**Router**, **Users** (Administrator only) and **Miscellaneous**. The browser remembers the
+open tab.
 
 ### Router service
 
@@ -658,6 +660,14 @@ router.
 
 The router state is saved to `router.json` in the settings folder.
 
+### Backup and Restore
+
+Administrator and Operator. *Export configuration* downloads one JSON file with outbounds
+and inbounds (including passwords, VPN keys and certificates), fallbacks, routes and
+settings; *Import configuration* replaces them after confirmation. A file written by a
+version without inbounds keeps the current inbounds. User accounts are not included; an
+Operator's import keeps the current settings.
+
 ### Router
 
 | Setting | Meaning |
@@ -677,6 +687,21 @@ The router state is saved to `router.json` in the settings folder.
 | Unreachable routes: Maximum lifetime | Entries that did not repeat for this time are removed, default 1 day |
 
 Only an administrator can change these settings; other roles see them read-only.
+
+### Users
+
+Administrators manage accounts here: **Add user**, change role or password (leave the
+password empty to keep it), delete. *Anonymous users can view the dashboard* is applied at
+once. Roles:
+
+| Role | Can |
+|---|---|
+| Administrator | everything, including users and settings |
+| Operator | edit outbounds, inbounds, fallbacks and routes; export and import the configuration |
+| User | view everything except secrets |
+
+Every user can change their own password from the user menu in the header. A password
+change signs the user out of all other sessions.
 
 ### Miscellaneous
 
@@ -714,29 +739,6 @@ own NTP requests bypass the capture.
 
 The limits apply at once to all logs, also of stopped connections: older lines are removed,
 connections are not restarted. The log files in `logs/` are rewritten on the next line.
-
-### Users
-
-Administrators manage accounts here: **Add user**, change role or password (leave the
-password empty to keep it), delete. *Anonymous users can view the dashboard* is applied at
-once. Roles:
-
-| Role | Can |
-|---|---|
-| Administrator | everything, including users and settings |
-| Operator | edit outbounds, inbounds, fallbacks and routes; export and import the configuration |
-| User | view everything except secrets |
-
-Every user can change their own password from the user menu in the header. A password
-change signs the user out of all other sessions.
-
-### Backup and Restore
-
-Administrator and Operator. *Export configuration* downloads one JSON file with outbounds
-and inbounds (including passwords, VPN keys and certificates), fallbacks, routes and
-settings; *Import configuration* replaces them after confirmation. A file written by a
-version without inbounds keeps the current inbounds. User accounts are not included; an
-Operator's import keeps the current settings.
 
 ## Themes
 

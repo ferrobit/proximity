@@ -1,6 +1,5 @@
 <template>
-  <div class="pane-section">
-    <h3 class="pane-subtitle"><TeamOutlined /> Users</h3>
+  <div>
     <a-card size="small" class="settings-card">
       <div class="toolbar">
         <a-button type="primary" @click="open(null)"><template #icon><UserAddOutlined /></template>Add user</a-button>
@@ -47,7 +46,7 @@
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
 import { message } from 'ant-design-vue'
-import { DeleteOutlined, EditOutlined, ReloadOutlined, TeamOutlined, UserAddOutlined, UserOutlined } from '@ant-design/icons-vue'
+import { DeleteOutlined, EditOutlined, ReloadOutlined, UserAddOutlined, UserOutlined } from '@ant-design/icons-vue'
 import { api, id, session } from '../api'
 
 const roleColors = { administrator: 'red', operator: 'blue', user: 'green' }
