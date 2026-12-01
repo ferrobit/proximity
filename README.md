@@ -113,6 +113,15 @@ start settings in `proximity.env`, and the container starts again after a reboot
 (`restart: unless-stopped`) when Docker starts at boot — see
 [Start after a reboot](docs/getting-started.md#start-after-a-reboot).
 
+Docker Hub slow or blocked? After `git clone` and before `up` (Linux), pick the mirrors
+that have the images of the build and are fastest for you; `--apply` writes them to the
+`daemon.json` of Docker and restarts it (asks for `sudo`):
+
+```bash
+scripts/docker-mirrors.sh            # check the mirrors and measure their speed
+scripts/docker-mirrors.sh --apply    # write the best ones to registry-mirrors
+```
+
 | What | Where |
 |---|---|
 | Web UI | <http://localhost:8899> |

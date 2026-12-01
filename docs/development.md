@@ -106,6 +106,37 @@ the `web` stage of the `Dockerfile` runs `npm ci` and `vite build` inside the bu
 the `build` stage embeds the result. `docker compose build` / `make up` never change
 files in the working tree.
 
+### Docker Hub mirrors
+
+The image is built from Docker Hub images (the `ARG *_IMAGE` lines of the `Dockerfile`).
+When Docker Hub is slow or blocked, Docker can pull them through mirrors listed in
+`registry-mirrors` of its `daemon.json`. `scripts/docker-mirrors.sh` (Linux) keeps that list
+up to date:
+
+```bash
+scripts/docker-mirrors.sh                      # check every mirror, change nothing
+scripts/docker-mirrors.sh --apply              # also write the list and restart Docker
+LIMIT=15 scripts/docker-mirrors.sh             # longer speed test (seconds per mirror, 5)
+scripts/docker-mirrors.sh https://mirror.example   # check only the mirrors given
+```
+
+| Step | What happens |
+|---|---|
+| Images | read from the `Dockerfile`, so a changed or new image is checked without editing the script |
+| Check | all mirrors at once; a mirror that does not answer within 3 s is *unreachable*, one request takes at most `TIMEOUT` seconds (5) |
+| Table | one column per image: `yes` when the mirror has it for this architecture |
+| Speed | measured on the largest layer found, one mirror after another so they do not share the line |
+| `--apply` | writes the mirrors that have at least one image: those with every image first, then the rest, fastest first in each group |
+
+Docker tries the mirrors in this order and falls back to Docker Hub itself, so an image
+missing from one mirror comes from the next. The old `daemon.json` is kept as
+`daemon.json.bak.<date>`; `/etc/docker` (systemd), the snap package and Docker Desktop
+are recognized. Mirrors come and go: run the script again when pulls get slow or fail, and
+add new candidates to the `mirrors` list at the top of the script (one per line, with a
+comment saying whose mirror it is). A mirror with a path (`cr.yandex/mirror`,
+`public.ecr.aws/docker`) cannot be used in `registry-mirrors`, and registries that are not
+Docker Hub mirrors (`quay.io`, Red Hat) do not have the images.
+
 Optional pre-commit hook (`make vet build`; no UI build):
 
 ```bash
