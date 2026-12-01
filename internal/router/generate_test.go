@@ -63,6 +63,83 @@ func makeSnapshot(t *testing.T) config.Config {
 	return result
 }
 
+func TestGenerate_BuiltinMembers(t *testing.T) {
+	snapshot := makeSnapshot(t)
+	for _, fallback := range []config.Fallback{
+		{Enabled: true, HealthCheck: true, Outbounds: []string{"HTTP 1", config.TargetDirect}},
+		{Enabled: true, Outbounds: []string{"SOCKS5 1", config.TargetDirect,
+			config.TargetReject}},
+		{Enabled: true, Outbounds: []string{config.TargetReject}}} {
+		_, err := snapshot.AddFallback(fallback)
+		require.NoError(t, err)
+	}
+	for _, route := range []config.Route{
+		{Directive: "DOMAIN", Target: "Fallback 4", Enabled: true, Params: []string{"four.test"}},
+		{Directive: "DOMAIN", Target: "Fallback 5", Enabled: true, Params: []string{"five.test"}},
+		{Directive: "DOMAIN", Target: "Fallback 6", Enabled: true, Params: []string{"six.test"}}} {
+		_, err := snapshot.AddRoute(route)
+		require.NoError(t, err)
+	}
+	links := map[string]link.Status{"SOCKS5 1": {State: link.StateDown}}
+	data, warnings, err := Generate(snapshot, links, Options{Socket: "socket"})
+	require.NoError(t, err)
+	result := document{}
+	require.NoError(t, json.Unmarshal(data, &result))
+	groups := map[string]proxyGroup{}
+	for _, group := range result.Groups {
+		groups[group.Name] = group
+	}
+	require.Equal(t, proxyGroup{Name: "Fallback 4", Type: "fallback",
+		Proxies: []string{"HTTP 1", "DIRECT"}, URL: "https://www.gstatic.com/generate_204",
+		Interval: 60, Timeout: healthTimeout}, groups["Fallback 4"])
+	require.Equal(t, []string{"HTTP 1~https", "DIRECT"}, groups["Fallback 4~https"].Proxies)
+	require.Equal(t, []string{"HTTP 1~ftp", "DIRECT"}, groups["Fallback 4~ftp"].Proxies)
+	require.Equal(t, proxyGroup{Name: "Fallback 5", Type: "select",
+		Proxies: []string{"DIRECT", "REJECT"}}, groups["Fallback 5"])
+	require.Equal(t, proxyGroup{Name: "Fallback 6", Type: "select",
+		Proxies: []string{"REJECT"}}, groups["Fallback 6"])
+	for _, rule := range []string{"DOMAIN,four.test,Fallback 4", "DOMAIN,five.test,Fallback 5",
+		"DOMAIN,six.test,Fallback 6"} {
+		require.Contains(t, result.Rules, rule)
+	}
+	for _, warning := range warnings {
+		require.NotRegexp(t, "Fallback [456]", warning)
+	}
+	{
+		snapshot := makeSnapshot(t)
+		_, err := snapshot.AddFallback(config.Fallback{Enabled: true,
+			Outbounds: []string{"HOST 1", config.TargetDirect}})
+		require.NoError(t, err)
+		_, err = snapshot.AddFallback(config.Fallback{Enabled: true,
+			Outbounds: []string{config.TargetDirect, config.TargetReject}})
+		require.NoError(t, err)
+		for _, route := range []config.Route{
+			{Directive: "IP-CIDR", Target: "Fallback 4", Enabled: true, Params: []string{"192.0.2.1"}},
+			{Directive: "IP-CIDR", Target: "Fallback 5", Enabled: true, Params: []string{"192.0.2.2"}}} {
+			_, err := snapshot.AddRoute(route)
+			require.NoError(t, err)
+		}
+		rules := Ping(snapshot, nil)
+		require.Equal(t, link.PingRule{Prefix: netip.MustParsePrefix("192.0.2.1/32"), Allow: true},
+			rules[1])
+		require.Equal(t, link.PingRule{Prefix: netip.MustParsePrefix("192.0.2.2/32")}, rules[2])
+	}
+	{
+		snapshot := makeSnapshot(t)
+		_, err := snapshot.AddFallback(config.Fallback{Enabled: true,
+			Outbounds: []string{config.TargetDirect, "OpenVPN 1"}})
+		require.NoError(t, err)
+		snapshot.Settings.DefaultTarget = "Fallback 4"
+		snapshot.Settings.DNS.Exit = "Fallback 4"
+		snapshot.Settings.DNS.Servers = []string{"9.9.9.9"}
+		data, _, err := Generate(snapshot, nil, Options{Socket: "socket"})
+		require.NoError(t, err)
+		require.NoError(t, json.Unmarshal(data, &result))
+		require.Equal(t, "MATCH,Fallback 4", result.Rules[len(result.Rules)-1])
+		require.Contains(t, string(data), `"9.9.9.9#Fallback 4"`)
+	}
+}
+
 func TestGenerate_DNSDefault(t *testing.T) {
 	snapshot := config.Default()
 	for _, outbound := range []config.Outbound{

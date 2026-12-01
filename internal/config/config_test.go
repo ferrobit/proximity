@@ -97,6 +97,35 @@ func TestAddFallback_Members(t *testing.T) {
 	}
 }
 
+func TestAddFallback_BuiltinMembers(t *testing.T) {
+	config := makeConfig(t)
+	{
+		fallback, err := config.AddFallback(Fallback{Enabled: true,
+			Outbounds: []string{"SOCKS5 1", TargetDirect, TargetReject}})
+		require.NoError(t, err)
+		require.Equal(t, []string{"SOCKS5 1", TargetDirect, TargetReject}, fallback.Outbounds)
+		require.NoError(t, config.Validate())
+	}
+	{
+		_, err := config.AddFallback(Fallback{Outbounds: []string{"direct"}})
+		require.ErrorContains(t, err, "outbound 'direct' does not exist")
+		_, err = config.AddFallback(Fallback{Outbounds: []string{TargetDirect, TargetDirect}})
+		require.ErrorContains(t, err, "duplicate outbound 'DIRECT'")
+		_, err = config.AddFallback(Fallback{Outbounds: []string{"REJECT-DROP"}})
+		require.ErrorContains(t, err, "outbound 'REJECT-DROP' does not exist")
+	}
+	{
+		require.NoError(t, config.UpdateOutbound("SOCKS5 1", Outbound{ID: "Proxy",
+			Type: TypeSocks5, Enabled: true, Socks5: &Socks5Options{Server: "10.0.0.1",
+				Port: 1080}}))
+		require.Equal(t, []string{"Proxy", TargetDirect, TargetReject},
+			config.Fallbacks[0].Outbounds)
+		require.NoError(t, config.RemoveOutbound("Proxy"))
+		require.Equal(t, []string{TargetDirect, TargetReject}, config.Fallbacks[0].Outbounds)
+		require.NoError(t, config.Validate())
+	}
+}
+
 func TestAddInbound_Defaults(t *testing.T) {
 	config := makeConfig(t)
 	now := time.Unix(1700000000, 0)

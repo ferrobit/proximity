@@ -475,8 +475,13 @@ red when none of its outbounds is in good state.
 |---|---|
 | ID | Unique among outbounds and fallbacks; empty → `Fallback <N>` |
 | Enabled | Off: the fallback and its routes are skipped |
-| Outbounds (in priority order) | Add with *Add outbound…*, reorder by dragging the ⠿ handle, remove with ✕ |
+| Outbounds (in priority order) | Add with *Add outbound…*, reorder by dragging the ⠿ handle, remove with ✕. The list offers the same targets as *Everything else*, except fallbacks: **Built-in** (`DIRECT`, `REJECT`) and **Outbounds** |
 | Enable health check | **Off** (default): the first member that Proximity sees as good. **On**: mihomo requests *Health check URL* through every member each *Interval* seconds and uses the first that answers |
+
+Built-in members are always usable: `DIRECT` as the last member sends traffic past the
+proxies when all of them are down, `REJECT` blocks it instead of leaking it directly. With
+the health check on, `REJECT` never answers the check, so it is chosen only when no other
+member answers.
 
 ## Inbounds
 

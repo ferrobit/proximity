@@ -881,7 +881,10 @@ func TestServer_Outbounds(t *testing.T) {
 		require.Equal(t, "disabled", body["list"].([]any)[4].(map[string]any)["state"])
 		for _, fallback := range []config.Fallback{{ID: "Alive", Enabled: true,
 			Outbounds: []string{"HTTP 1", "HOST 1"}}, {ID: "Dead", Enabled: true,
-			Outbounds: []string{"HTTP 1"}}, {ID: "Off", Outbounds: []string{"HOST 1"}}} {
+			Outbounds: []string{"HTTP 1"}}, {ID: "Off", Outbounds: []string{"HOST 1"}},
+			{ID: "Spare", Enabled: true, Outbounds: []string{"HTTP 1", "DIRECT"}},
+			{ID: "Block", Enabled: true, Outbounds: []string{"REJECT"}},
+			{ID: "Checked", Enabled: true, HealthCheck: true, Outbounds: []string{"REJECT"}}} {
 			code, _, _ = call(t, server, admin, http.MethodPost, "/api/fallbacks", fallback)
 			require.Equal(t, http.StatusOK, code)
 		}
@@ -898,7 +901,10 @@ func TestServer_Outbounds(t *testing.T) {
 		}, 10*time.Second, 50*time.Millisecond)
 		require.Equal(t, "down", states()["Dead"])
 		require.Equal(t, "disabled", states()["Off"])
-		for _, id := range []string{"Alive", "Dead", "Off"} {
+		require.Equal(t, "up", states()["Spare"])
+		require.Equal(t, "up", states()["Block"])
+		require.Equal(t, "down", states()["Checked"])
+		for _, id := range []string{"Alive", "Dead", "Off", "Spare", "Block", "Checked"} {
 			code, _, _ = call(t, server, admin, http.MethodDelete, "/api/fallbacks/"+id, nil)
 			require.Equal(t, http.StatusOK, code)
 		}

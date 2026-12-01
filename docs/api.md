@@ -83,7 +83,7 @@ A request below the required level gets `401` (not signed in) or `403` (role too
 | `DELETE /api/outbounds/{id}/log` | 2 | Clears the connection log (memory and file); 404 for an unknown outbound |
 | `POST /api/import/amneziawg` | 2 | `{text: "vpn://…"}` → `{config: "<.conf text>"}` |
 | `GET /api/interfaces` | 1 | Host network interfaces (for HOST outbounds) |
-| `GET /api/targets` | 1 | Route targets: `[{id, kind, enabled, state}]`. `kind` is `builtin`, `outbound` or `fallback`; `state` is the outbound state (`disabled` when it is off), `up` / `down` for a fallback (`up` when one of its outbounds is up), `up` for `DIRECT` and `REJECT` |
+| `GET /api/targets` | 1 | Route targets: `[{id, kind, enabled, state}]`. `kind` is `builtin`, `outbound` or `fallback`; `state` is the outbound state (`disabled` when it is off), `up` / `down` for a fallback (`up` when one of its outbounds is up, a `DIRECT` member or a `REJECT` member without health check counts as up), `up` for `DIRECT` and `REJECT` |
 
 Outbound object (fields depend on `type`):
 
@@ -178,7 +178,7 @@ Empty key and certificate fields are generated on save.
 | Method and path | Level | Description |
 |---|---|---|
 | `GET /api/fallbacks` | 1 | List |
-| `POST /api/fallbacks` | 2 | `{id, enabled, outbounds: [...], health_check, url, interval}` |
+| `POST /api/fallbacks` | 2 | `{id, enabled, outbounds: [...], health_check, url, interval}`; `outbounds` holds outbound IDs and the built-in `DIRECT` and `REJECT` |
 | `PUT /api/fallbacks/{id}` | 2 | Replace |
 | `DELETE /api/fallbacks/{id}` | 2 | Delete |
 | `POST /api/fallbacks/{id}/move` | 2 | `{delta}` |

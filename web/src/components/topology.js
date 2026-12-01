@@ -1,4 +1,4 @@
-import { inboundLabels, rate, stateLabels, typeLabels } from '../format'
+import { aliveMember, inboundLabels, rate, stateLabels, typeLabels } from '../format'
 import { stateTone } from '../states'
 
 export const nodeHeight = 62
@@ -94,10 +94,7 @@ export function buildGraph(data, overview, showDisabled) {
     connect(id, 'internet')
   }
   for (const fallback of data.fallbacks) {
-    const alive = fallback.outbounds.find((member) => {
-      const node = nodes.get(`outbound:${member}`)
-      return node && node.state === 'good'
-    })
+    const alive = aliveMember(fallback, (member) => nodes.get(`outbound:${member}`)?.state)
     const id = add({ id: `fallback:${fallback.id}`, column: 5, kind: 'fallback', record: fallback, title: fallback.id,
       subtitle: alive ? `uses ${alive}` : 'No outbound is alive', disabled: !fallback.enabled,
       state: !fallback.enabled ? 'off' : alive ? 'good' : 'bad',

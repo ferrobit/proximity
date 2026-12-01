@@ -23,7 +23,7 @@
           <div class="chain">
             <template v-for="(member, position) in record.outbounds" :key="member">
               <RightOutlined v-if="position" class="muted" />
-              <a-tag color="cyan">{{ member }}</a-tag>
+              <a-tag :color="builtinTarget(member) ? 'default' : 'cyan'">{{ member }}</a-tag>
             </template>
             <span v-if="!record.outbounds.length" class="muted">no outbounds</span>
           </div>
@@ -53,6 +53,7 @@ import {
   BranchesOutlined, DeleteOutlined, EditOutlined, HolderOutlined, PlusOutlined, ReloadOutlined, RightOutlined
 } from '@ant-design/icons-vue'
 import { api, canEdit, id } from '../api'
+import { builtinTarget } from '../format'
 import { useRowDrag } from '../rowDrag'
 import { rowTone, targetTone } from '../states'
 import FallbackDialog from './FallbackDialog.vue'

@@ -1,5 +1,19 @@
 # TODO
 
+## Fallbacks
+
+- [x] **Built-in targets in a fallback**
+  - Done: the outbound picker of the fallback dialog offers the same groups as
+    *Everything else* without fallbacks: Built-in (`DIRECT`, `REJECT`) and Outbounds
+    (`memberOptions` in `web/src/format.js`). `Fallback.validate` accepts `DIRECT` and
+    `REJECT`; mihomo groups list them as they are. `GET /api/targets` counts `DIRECT` (and
+    `REJECT` without health check) as an alive member; the connection map says "uses DIRECT".
+    Tests: `TestAddFallback_BuiltinMembers`, `TestGenerate_BuiltinMembers`,
+    `TestServer_Outbounds`, `web/src/format.test.js` (`make test-web`, 19).
+- [ ] **Retake `fallback-dialog.png` and `fallbacks.png`**
+  - The dialog now groups the picker into Built-in and Outbounds. Run
+    `make screenshot fallback-dialog fallbacks`.
+
 ## UI themes
 
 - [x] **Drag and drop instead of ↑ ↓, outbound traffic, steady numbers, broken outbound badge**

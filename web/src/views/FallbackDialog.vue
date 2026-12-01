@@ -17,14 +17,14 @@
         <a-list size="small" bordered :data-source="form.outbounds" :locale="{ emptyText: 'Add at least one outbound' }">
           <template #renderItem="{ item, index }">
             <a-list-item v-bind="drag.customRow(item, index)">
-              <span><span v-bind="drag.handle(index)" title="Drag to change the order"><HolderOutlined /></span> <b>{{ index + 1 }}.</b> {{ item }}</span>
+              <span><span v-bind="drag.handle(index)" title="Drag to change the order"><HolderOutlined /></span> <b>{{ index + 1 }}.</b> {{ targetLabel(item) }}</span>
               <template #actions>
                 <a-button size="small" type="text" danger @click="form.outbounds.splice(index, 1)"><template #icon><CloseOutlined /></template></a-button>
               </template>
             </a-list-item>
           </template>
         </a-list>
-        <a-select style="width: 100%; margin-top: 8px" placeholder="Add outbound…" :value="undefined" :options="available" @select="form.outbounds.push($event)" />
+        <a-select style="width: 100%; margin-top: 8px" placeholder="Add outbound…" show-search :value="undefined" :options="available" @select="form.outbounds.push($event)" />
       </a-form-item>
       <a-form-item extra="On: the router requests the URL through every outbound. Off: the first outbound in good state is used.">
         <a-checkbox v-model:checked="form.health_check">Enable health check</a-checkbox>
@@ -51,6 +51,7 @@ import { message } from 'ant-design-vue'
 import { CloseOutlined, HolderOutlined } from '@ant-design/icons-vue'
 import { useRowDrag } from '../rowDrag'
 import { api, id } from '../api'
+import { memberOptions, targetLabel } from '../format'
 
 const props = defineProps({
   open: Boolean,
@@ -64,9 +65,7 @@ const busy = ref(false)
 const formRef = ref()
 const form = reactive({ id: '', enabled: true, outbounds: [], health_check: false, url: '', interval: 60 })
 
-const available = computed(() => props.targets
-  .filter((item) => item.kind === 'outbound' && !form.outbounds.includes(item.id))
-  .map((item) => ({ value: item.id, label: item.enabled ? item.id : `${item.id} (disabled)` })))
+const available = computed(() => memberOptions(props.targets, form.outbounds))
 
 watch(() => props.open, (opened) => {
   if (!opened) return

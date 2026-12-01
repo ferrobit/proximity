@@ -44,8 +44,19 @@ export const activeStates = ['up', 'connecting', 'reconnecting']
 const builtinNames = { DIRECT: 'DIRECT (host default routing)', REJECT: 'REJECT (block)' }
 const targetOption = (item) => ({ value: item.id, label: (builtinNames[item.id] || item.id) + (item.enabled ? '' : ' (disabled)') })
 
+export const builtinTarget = (id) => id in builtinNames
+export const targetLabel = (id) => builtinNames[id] || id
+
 export const targetOptions = (targets) => [
   { label: 'Built-in', options: targets.filter((item) => item.kind === 'builtin').map(targetOption) },
   { label: 'Outbounds', options: targets.filter((item) => item.kind === 'outbound').map(targetOption) },
   { label: 'Fallbacks', options: targets.filter((item) => item.kind === 'fallback').map(targetOption) }
 ]
+
+export const memberOptions = (targets, chosen) => targetOptions(targets.filter((item) => !chosen.includes(item.id)))
+  .filter((group) => group.label !== 'Fallbacks' && group.options.length)
+
+export function aliveMember(fallback, tones) {
+  return fallback.outbounds.find((member) => member === 'DIRECT' || (member === 'REJECT' && !fallback.health_check) ||
+    tones(member) === 'good')
+}

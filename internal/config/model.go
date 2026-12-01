@@ -659,7 +659,7 @@ func (fallback *Fallback) validate(config *Config) error {
 		return fmt.Errorf("invalid check URL '%v'", fallback.URL)
 	}
 	for index, id := range fallback.Outbounds {
-		if config.findOutbound(id) < 0 {
+		if id != TargetDirect && id != TargetReject && config.findOutbound(id) < 0 {
 			return fmt.Errorf("outbound '%v' does not exist", id)
 		}
 		for _, other := range fallback.Outbounds[:index] {

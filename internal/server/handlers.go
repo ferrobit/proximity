@@ -401,7 +401,7 @@ func (server *Server) getTargets(_ *http.Request, _ session) (any, error) {
 	snapshot, links := server.store.Snapshot(), server.manager.Status()
 	result := []targetView{{config.TargetDirect, "builtin", true, link.StateUp},
 		{config.TargetReject, "builtin", true, link.StateUp}}
-	states := map[string]string{}
+	states := map[string]string{config.TargetDirect: link.StateUp}
 	for _, outbound := range snapshot.Outbounds {
 		if states[outbound.ID] = link.StateDisabled; outbound.Enabled {
 			states[outbound.ID] = cmp.Or(links[outbound.ID].State, link.StateStopped)
@@ -414,7 +414,8 @@ func (server *Server) getTargets(_ *http.Request, _ session) (any, error) {
 		if fallback.Enabled {
 			state = link.StateDown
 			if slices.ContainsFunc(fallback.Outbounds, func(member string) bool {
-				return states[member] == link.StateUp
+				return states[member] == link.StateUp ||
+					(member == config.TargetReject && !fallback.HealthCheck)
 			}) {
 				state = link.StateUp
 			}
