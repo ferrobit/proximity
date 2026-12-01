@@ -36,9 +36,12 @@
 - [x] **Retake the doc pictures with the theme menu button**
   - Done 2026-12-01: `make screenshots` retook all 31 pictures of the script (theme menu
     button, light logo in dark pictures, square buttons, Settings tabs).
-- [ ] **Retake `tools-*.png`, `themes.png`, `themes-menu.png` on a real stand**
-  - Not taken by `make screenshots`: `tools-*.png` come from `make stand-tools` and still show
-    the old header; `themes*.png` were taken in a sandbox (fake `ip` and `mihomo`, no traffic).
+- [x] **Retake `tools-*.png`; fix the "unknown name" check of stand `tools`**
+  - Done 2026-12-01: a host captured by Proximity answered `nowhere.invalid` with fake-IP
+    `198.18.0.82` through the Docker DNS; the checked instance now runs with
+    `--dns <web container>`. `make stand-tools` retook both pictures.
+- [ ] **Retake `themes.png` and `themes-menu.png` on a real stand**
+  - Not taken by any script: they were taken in a sandbox (fake `ip` and `mihomo`, no traffic).
 - [x] **Themes of design systems and the theme menu**
   - Done: `web/src/themes/design.js` turns compact palettes into themes: Primer, Material 3,
     Fluent 2, Apple HIG, Atlassian, Geist, Catppuccin, Rosé Pine, Nord, Dracula, Tokyo Night,
