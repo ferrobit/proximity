@@ -1258,6 +1258,15 @@ func TestManager_Capture(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, 2, strings.Count(string(calls), "-w 5 -N PROXIMITY-PING\n"))
 		require.Equal(t, 3, strings.Count(string(calls), "-w 5 -X PROXIMITY-PING\n"))
+		require.Contains(t, string(calls), "-w 5 -t nat -N PROXIMITY-DNS\n"+
+			"-w 5 -t nat -A PROXIMITY-DNS -s 198.18.0.0/30 -p udp --dport 53 -j DNAT "+
+			"--to-destination 198.18.0.2:53\n-w 5 -t nat -A PROXIMITY-DNS -s 198.18.0.0/30 -p "+
+			"tcp --dport 53 -j DNAT --to-destination 198.18.0.2:53\n"+
+			"-w 5 -t nat -I OUTPUT 1 -j PROXIMITY-DNS\n")
+		calls, err = os.ReadFile(filepath.Join(directory, "ip6tables.log"))
+		require.NoError(t, err)
+		require.Contains(t, string(calls), "-w 5 -t nat -D OUTPUT -j PROXIMITY-DNS\n"+
+			"-w 5 -t nat -F PROXIMITY-DNS\n-w 5 -t nat -X PROXIMITY-DNS\n")
 	}
 	{
 		ping := []PingRule{{Prefix: netip.MustParsePrefix("10.1.0.0/16"), Allow: true},
@@ -1293,6 +1302,12 @@ func TestManager_Capture(t *testing.T) {
 		require.NoError(t, err)
 		require.Contains(t, string(firewall), "-w 5 -D POSTROUTING -t nat -s 198.18.0.0/30 -o "+
 			"proximity_a+ -p icmp -j MASQUERADE\n")
+		require.Equal(t, 4, strings.Count(string(firewall), "-w 5 -t nat -X PROXIMITY-DNS\n"))
+		firewall, err = os.ReadFile(filepath.Join(directory, "ip6tables.log"))
+		require.NoError(t, err)
+		require.Contains(t, string(firewall), "-w 5 -t nat -A PROXIMITY-DNS -s "+
+			"fdfe:dcba:9876::/126 -p udp --dport 53 -j DNAT --to-destination "+
+			"[fdfe:dcba:9876::2]:53\n")
 	}
 	{
 		outbound := config.Outbound{ID: "VPN", Type: config.TypeOpenVPN, Enabled: true, Slot: 7,

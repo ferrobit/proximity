@@ -607,7 +607,7 @@ func TestGenerate_Capture(t *testing.T) {
 	require.True(t, result.AllowLan)
 	require.Equal(t, 51000, result.RoutingMark)
 	require.Equal(t, &tunSection{Enable: true, Device: "proximity_tun", Stack: "gvisor",
-		DNSHijack: []string{"any:53"}}, result.Tun)
+		DNSHijack: []string{link.InboundDNS + ":53"}}, result.Tun)
 	require.True(t, result.Sniffer.Enable)
 	require.False(t, result.Sniffer.OverrideDest)
 	require.Equal(t, sniffPorts{Ports: []string{"443", "8443"}}, result.Sniffer.Sniff["TLS"])

@@ -52,10 +52,18 @@
 
 ## DNS
 
-- [ ] **Stand `dns`: a host with a stub resolver on `127.0.0.53`**
+- [x] **Stand `dns`: a host with a stub resolver on `127.0.0.53`**
   - The fix below was checked in network namespaces, not in the stand: the sandbox cannot
     build the image. Add a stub (`forwarder` to `1.1.1.1`) to `proximity-stand-host`, mount
     a resolved list into the capture container, check Tools and a VPN restart.
+  - Done 2026-12-01: `proximity-stand-stub` (`stub.py`) answers on `127.0.0.53` of the host
+    and asks `1.1.1.1`; the capture container sees the stub in `/etc/resolv.conf` and
+    `1.1.1.1` in `/run/systemd/resolve/resolv.conf`. New checks: the router asks `1.1.1.1`
+    and never `system`, the tunnel resolves its `remote` again after a restart, an
+    application gets fake-IP through the stub, the DNAT chain `PROXIMITY-DNS`, the hijack of
+    the capture TUN. The pin of the proxy server is `["1.1.1.1"]` now (it was `system`).
+    First run: 39 of 40; the restart check counted the resolve lines, but a restart clears
+    the log (`clear_log_on_restart`): it now waits for a new `since` and the line.
 - [x] **Capture on a systemd-resolved host: the resolver `system` gets fake-IP from mihomo**
   - Done: while the host is captured the generator never writes `system`: the servers of the
     host stand in for it (`router.SystemServers`, `link.HostServers`): the first of
@@ -160,16 +168,28 @@
     (`SSL_CERT_FILE`), an HTTP proxy with CONNECT (`proxy.py`), DoT through SOCKS5 and
     through a tunnel by name, DoH through the HTTP proxy (36 checks).
 
-- [ ] **Hosts of DNS server names are never refreshed**
+- [x] **Hosts of DNS server names are never refreshed**
   - A resolved name keeps its address until the next apply that answers differently; with
     the address in `hosts` mihomo answers from there, so a changed address of the server
     is seen only after a restart. Resolve through the policy without `hosts` (a query to
     the pinned servers through the probe listener) or refresh on a timer.
+  - Done 2026-12-01: the names are asked again every 5 minutes (`refreshNames`), not only
+    after an apply. `GET /dns/query` of mihomo asks the policy, not `hosts` (checked in the
+    source of mihomo 1.19.34, `hub/route/dns.go` → `Resolver.ExchangeContext`), so a moved
+    server is seen within 5 minutes after its TTL. Test `TestServer_RefreshNames`.
 
-- [ ] **Capture and an OpenVPN inbound together**
+- [x] **Capture and an OpenVPN inbound together**
   - With host capture on, `dns-hijack: any:53` takes the queries of the inbound clients to
     their own servers too (mihomo cannot match a source in `fake-ip-filter`). Exclude the
     networks of the inbounds from the hijack, if mihomo gets a way.
+  - Done 2026-12-01 without mihomo: the TUN always hijacks only `198.18.0.2:53`, capture
+    sends the DNS queries of the host there by DNAT (`iptables -t nat` chain
+    `PROXIMITY-DNS` in `OUTPUT`, source `198.18.0.0/30`, UDP and TCP; IPv6 to
+    `[fdfe:dcba:9876::2]:53`). Checked with mihomo 1.19.34 in three network namespaces:
+    before — a client of the inbound asking its own server got `198.18.0.4`; after — the
+    real answer through the router (`10.77.1.2 --> 10.0.0.2:53 match DIRECT`), the host still
+    gets fake-IP from any server over UDP and TCP, capture off removes the chain. Tests
+    `TestManager_Capture`, `TestGenerate_Capture`.
 
 ## UI review 2026-11-19
 

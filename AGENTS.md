@@ -70,7 +70,7 @@ Terse on purpose. One line per trap. Add a line when something new fails.
   servers of a policy are asked at once, the first answer wins (a slow DoT/DoH loses);
   through a proxy the server name is sent to the proxy; DoH uses GET `?dns=`;
   `SSL_CERT_FILE` is trusted; `fake-ip-filter-mode: rule` accepts domain rules only.
-- A TUN for OpenVPN inbounds only hijacks `198.18.0.2:53`; capture hijacks `any:53`.
+- The TUN only hijacks `198.18.0.2:53`; capture DNATs the host's queries there (`PROXIMITY-DNS`).
 - DNS debug: `GET /api/router/config` (`dns.nameserver-policy`), `resolvers` in
   `GET /api/outbounds`, real query `GET /dns/query?name=&type=A` (`Mihomo.Resolve`).
 

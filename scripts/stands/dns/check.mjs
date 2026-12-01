@@ -4,7 +4,7 @@
 // so the router has to resolve the domains of the routes below it by itself.
 import { check, docker, finish, logOf, signIn, sleep, stateOf, waitFor } from '../lib.mjs'
 
-const [host, exit, dns] = process.argv.slice(2)
+const [host, exit, dns, stub] = process.argv.slice(2)
 const system = '1.1.1.1'
 const custom = '1.1.1.53'
 const webProxy = '1.1.1.80'
@@ -70,6 +70,9 @@ async function run() {
   }
   check('capture rules are installed, the DNS rule has a source', Boolean(await waitFor(() =>
     /5155:\s+from 0\.0\.0\.0 iif lo ipproto udp dport 53 lookup 51000/.test(inHost('ip', 'rule')) && inHost('ip', 'rule').includes('5170'), 60)))
+  const nat = inHost('iptables', '-t', 'nat', '-S', 'PROXIMITY-DNS')
+  check('DNS queries of the host are sent to the resolver of the TUN', nat.includes('-p udp -m udp --dport 53 -j DNAT --to-destination 198.18.0.2:53') &&
+    nat.includes('-p tcp -m tcp --dport 53 -j DNAT --to-destination 198.18.0.2:53'), nat.trim())
   const before = dropped()
 
   // The names of the configuration.
@@ -84,6 +87,16 @@ async function run() {
   check('tunnel outbound with a remote name connects', Boolean(await waitFor(async () => (await stateOf(client, 'outbounds', 'Tunnel')).state === 'up', 90)),
     (await stateOf(client, 'outbounds', 'Tunnel')).message)
   check('remote of the tunnel is replaced by its real address', (await logOf(client, 'outbounds', 'Tunnel')).includes(`'vpn.stand.test' is resolved to ${far}`))
+  // NOTE: A restart clears the log (Settings: clear_log_on_restart), so the line is a new one.
+  const restarted = Math.floor(Date.now() / 1000) - 1
+  await client.call('POST', '/api/outbounds/Tunnel/restart')
+  const again = async () => {
+    const status = await stateOf(client, 'outbounds', 'Tunnel')
+    return status.state === 'up' && status.since >= restarted &&
+      (await logOf(client, 'outbounds', 'Tunnel')).includes(`'vpn.stand.test' is resolved to ${far}`)
+  }
+  check('tunnel resolves its remote again after a restart', Boolean(await waitFor(again, 90)),
+    JSON.stringify(await stateOf(client, 'outbounds', 'Tunnel')))
   await client.call('POST', '/api/outbounds/Proxy/restart')
   check('proxy outbound connects again when its own domain is routed to it', Boolean(await waitFor(async () =>
     (await stateOf(client, 'outbounds', 'Proxy')).state === 'up' && queries('exit.stand.test').length > 1, 60)))
@@ -91,15 +104,20 @@ async function run() {
   check('server name of the proxy is asked from the system resolver, never through the proxy', only(queries('exit.stand.test'), here, system, 'udp'))
   check('remote name of the tunnel follows the DNS of its route (the proxy)', only(queries('vpn.stand.test'), far, custom, 'udp'))
   const generated = JSON.parse((await client.call('GET', '/api/router/config')).config)
-  check('server name of the proxy is pinned out of the DNS of the proxy', JSON.stringify(generated.dns['nameserver-policy']['exit.stand.test']) === '["system"]' &&
+  check('server name of the proxy is pinned out of the DNS of the proxy', JSON.stringify(generated.dns['nameserver-policy']['exit.stand.test']) === `["${system}"]` &&
     JSON.stringify(generated.dns['nameserver-policy']['+.stand.test']) === `["${custom}#Proxy"]`)
+  const upstreams = [...generated.dns.nameserver, ...generated.dns['default-nameserver']]
+  check('router asks the servers of the host, never its stub', upstreams.includes(system) && !upstreams.includes('system'), JSON.stringify(upstreams))
+  check('TUN of the capture hijacks only the queries to its resolver', JSON.stringify(generated.tun['dns-hijack']) === '["198.18.0.2:53"]',
+    JSON.stringify(generated.tun['dns-hijack']))
   await client.call('POST', '/api/time/check')
   const clock = await client.call('GET', '/api/time')
   const servers = ['time.cloudflare.com', 'time.google.com', 'pool.ntp.org'].flatMap(queries).filter((line) => line.includes(`from=${here} `))
   check('time servers are resolved by the router, for real', ['host', 'corrected'].includes(clock.state) && only(servers, here, system, 'udp'),
     `${clock.state}, ${servers.length} queries`)
   const placeholder = inHost('getent', 'ahostsv4', 'app.direct.test').split('\n')[0]
-  check('application of the host gets a placeholder address', placeholder.startsWith('198.18.'), placeholder)
+  check('application of the host gets a placeholder address through the stub', placeholder.startsWith('198.18.') &&
+    docker('logs', stub).split('\n').some((line) => line.startsWith('stub ') && !line.startsWith('stub failed')), placeholder)
 
   // The domains of the routes.
   check('domain of a DIRECT route is asked from the system resolver, directly', only(await asked('a.direct.test'), here, system, 'udp'))

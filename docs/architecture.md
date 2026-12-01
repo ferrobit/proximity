@@ -167,11 +167,20 @@ the routing itself:
 | Priority | Rule | Purpose |
 |---|---|---|
 | 5150 | `fwmark 51000 lookup main` | Bypass: mihomo's own connections and tunnel transports are never captured |
-| 5155 | `from 0.0.0.0/32 iif lo ipproto udp/tcp dport 53 lookup 51000` (and the TUN source range) | Host DNS queries go to the TUN (DNS hijack). The source keeps the rule away from the reverse path check of an answer that a DNS server sends to mihomo itself: without it `rp_filter=1` drops such answers |
+| 5155 | `from 0.0.0.0/32 iif lo ipproto udp/tcp dport 53 lookup 51000` (and the TUN source range) | Host DNS queries go to the TUN (DNS hijack, with the DNAT below). The source keeps the rule away from the reverse path check of an answer that a DNS server sends to mihomo itself: without it `rp_filter=1` drops such answers |
 | 5160 | `lookup main suppress_prefixlength 0` | Anything with a specific route (LAN, Docker networks, VPN clients' own routes) uses the main table |
 | 5170 | `from 0.0.0.0/32 iif lo lookup 51000` (and the TUN source range) | New locally originated connections without a specific route go to the TUN |
 
 Table 51000 contains `default dev proximity_tun`.
+
+The TUN hijacks only the queries to `198.18.0.2:53` (`[fdfe:dcba:9876::2]:53` for IPv6), the
+resolver pushed to the clients of OpenVPN inbounds. Capture sends every DNS query of the host
+there with a NAT chain: `iptables -t nat -I OUTPUT 1 -j PROXIMITY-DNS`, and in
+`PROXIMITY-DNS` `-s 198.18.0.0/30 -p udp/tcp --dport 53 -j DNAT --to-destination
+198.18.0.2:53` (the source is the address of the TUN: only captured queries match, not the
+marked queries of mihomo, not the loopback stub). mihomo cannot tell the queries of the host
+from those of the clients (`dns-hijack` takes no source), so `any:53` would also take the
+queries of an inbound client to its own servers and answer them with fake-IP.
 
 Consequences:
 
@@ -211,8 +220,8 @@ every mode.
 
 | Part | mihomo DNS configuration |
 |---|---|
-| Transparent capture | `enhanced-mode: fake-ip`, range `198.18.0.1/16`, `dns-hijack: any:53` (every query of the host) |
-| OpenVPN inbound without capture | the same fake-IP resolver, but `dns-hijack: 198.18.0.2:53`: only the queries to the pushed resolver; a client that asks a server of its own (the **DNS servers** of the inbound, another Proximity behind the tunnel) gets a real answer |
+| Transparent capture | `enhanced-mode: fake-ip`, range `198.18.0.1/16`, `dns-hijack: 198.18.0.2:53`; every query of the host is sent there by DNAT (above) |
+| OpenVPN inbound (with or without capture) | the same fake-IP resolver and `dns-hijack: 198.18.0.2:53`: only the queries to the pushed resolver; a client that asks a server of its own (the **DNS servers** of the inbound, another Proximity behind the tunnel) gets a real answer |
 | Servers of an outbound (tab **DNS**, DNS of a VPN) | `nameserver-policy`: the domains of the routes to the outbound (and the domains pushed by the VPN) → `server#outbound`, the query goes through the outbound |
 | Default servers (**Settings → Router → DNS**) | `nameserver` and the policy entries of `DIRECT` routes; the resolver of the system when none are set (below) |
 | Names without a route | `nameserver`: the servers of the default target when it has its own, else the default servers |
@@ -235,10 +244,10 @@ servers are skipped with a warning. A split HTTP outbound takes port 443 through
 of the container). While the host is captured `system` would ask the router itself: in host
 mode the container copies the `/etc/resolv.conf` of the host, on a systemd-resolved host it
 names only the stub `127.0.0.53`, the stub asks its servers, the capture takes that query
-(`dns-hijack: any:53`) and mihomo answers with fake-IP. mihomo then dials `198.18.x.x`, every
-name fails, a VPN cannot resolve its `remote` and stays down. So under capture the generator
-writes the servers of the host instead (`SystemServers`, `link.HostServers`): the first of
-`/etc/resolv.conf` and `/run/systemd/resolve/resolv.conf` (the list of systemd-resolved,
+(DNAT to the hijacked resolver) and mihomo answers with fake-IP. mihomo then dials
+`198.18.x.x`, every name fails, a VPN cannot resolve its `remote` and stays down. So under
+capture the generator writes the servers of the host instead (`SystemServers`,
+`link.HostServers`): the first of `/etc/resolv.conf` and `/run/systemd/resolve/resolv.conf` (the list of systemd-resolved,
 mounted by `docker-compose.yml`) with a usable address — not loopback, not fake-IP, up to 3.
 They are asked directly: the routing mark of mihomo passes the capture. Without such a
 server `1.1.1.1` and `8.8.8.8` answer and the router shows a warning. The server checks the
@@ -264,9 +273,11 @@ is hijacked in transparent mode.
 outbound would be resolved by `default-nameserver`, which may not know a name of the VPN.
 When the outbound also has servers given by address (its pushed DNS, or one written by
 address), the generator pins the name to them (an exact policy entry, `router.ServerNames`),
-the server resolves it through `GET /dns/query` after every apply (`resolveNames`) and
-passes the answer back as `hosts` of the configuration; mihomo takes the address of an
-upstream from `hosts` first. A name that gets no answer keeps its earlier address. Through a
+the server resolves it through `GET /dns/query` after every apply and every 5 minutes
+(`resolveNames`, `refreshNames`) and passes the answer back as `hosts` of the configuration;
+mihomo takes the address of an upstream from `hosts` first. `GET /dns/query` asks the policy,
+not `hosts`, so a moved server is followed (after its TTL in the cache of mihomo). A name that
+gets no answer keeps its earlier address. Through a
 SOCKS5 or HTTP exit mihomo hands the name itself to the proxy (`CONNECT dns.example:443`):
 the far side resolves it, `hosts` matters for tunnels and HOST outbounds.
 

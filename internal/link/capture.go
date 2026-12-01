@@ -29,6 +29,7 @@ type pingFamily struct {
 	ip       string
 	source   string
 	fake     string
+	resolver string
 }
 
 const CaptureDevice = devicePrefix + "tun"
@@ -48,9 +49,11 @@ const maxPingRules = 4096
 const dnsUDP = "17"
 const dnsTCP = "6"
 const pingChain = "PROXIMITY-PING"
+const dnsChain = "PROXIMITY-DNS"
 
 var pingFamilies = []pingFamily{{false, "icmp", "--icmp-type", "1", "-4", captureSource,
-	"198.18.0.0/16"}, {true, "ipv6-icmp", "--icmpv6-type", "58", "-6", captureSource6, ""}}
+	"198.18.0.0/16", InboundDNS + ":53"}, {true, "ipv6-icmp", "--icmpv6-type", "58", "-6",
+	captureSource6, "", "[fdfe:dcba:9876::2]:53"}}
 var tunnelDevices = []string{devicePrefix + "o+", devicePrefix + "a+"}
 
 // NOTE: mihomo answers an echo request that came into the TUN with its own request sent
@@ -115,6 +118,11 @@ func (capture *captureState) install(tools Tools, ipv6 bool) {
 				"lo", "lookup", table)
 		}
 	}
+	for _, family := range pingFamilies {
+		if !family.six || ipv6 {
+			family.redirect(tools)
+		}
+	}
 	capture.active, capture.ipv6, capture.index = true, ipv6, 0
 }
 
@@ -128,6 +136,9 @@ func (capture *captureState) remove(tools Tools) {
 			}
 		}
 		_, _ = tools.ip(family, "route", "flush", "table", strconv.Itoa(CaptureMark))
+	}
+	for _, family := range pingFamilies {
+		family.unredirect(tools)
 	}
 	capture.active, capture.index = false, 0
 }
@@ -219,6 +230,33 @@ func (family pingFamily) binary(tools Tools) string {
 		return tools.Ip6tables
 	}
 	return tools.Iptables
+}
+
+// NOTE: The TUN hijacks only the queries to the resolver of the OpenVPN inbounds, so the
+// clients of an inbound reach their own DNS servers. A captured query of the host (its source
+// is the address of the TUN) goes to that resolver, mihomo answers it with fake-IP as before.
+func (family pingFamily) redirect(tools Tools) {
+	binary := family.binary(tools)
+	if _, err := tools.firewallOf(binary, "-t", "nat", "-N", dnsChain); err != nil {
+		return
+	}
+	for _, protocol := range []string{"udp", "tcp"} {
+		_, _ = tools.firewallOf(binary, "-t", "nat", "-A", dnsChain, "-s", family.source, "-p",
+			protocol, "--dport", "53", "-j", "DNAT", "--to-destination", family.resolver)
+	}
+	_, _ = tools.firewallOf(binary, "-t", "nat", "-I", "OUTPUT", "1", "-j", dnsChain)
+}
+
+func (family pingFamily) unredirect(tools Tools) {
+	binary := family.binary(tools)
+	for range 4 {
+		if _, err := tools.firewallOf(binary, "-t", "nat", "-D", "OUTPUT", "-j",
+			dnsChain); err != nil {
+			break
+		}
+	}
+	_, _ = tools.firewallOf(binary, "-t", "nat", "-F", dnsChain)
+	_, _ = tools.firewallOf(binary, "-t", "nat", "-X", dnsChain)
 }
 
 func (family pingFamily) jump() []string {

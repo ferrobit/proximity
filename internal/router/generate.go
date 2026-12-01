@@ -241,7 +241,7 @@ func build(snapshot config.Config, links map[string]link.Status, options Options
 	}
 	if options.Capture {
 		state.document.RoutingMark = link.CaptureMark
-		state.attachTun(true)
+		state.attachTun()
 	}
 	state.buildProxies()
 	state.buildGroups()
@@ -288,16 +288,13 @@ func (state *buildState) warnf(format string, arguments ...any) {
 	state.warnings = append(state.warnings, fmt.Sprintf(format, arguments...))
 }
 
-// NOTE: Capture takes every DNS query of the host to the resolver of the router. A TUN only for
-// the clients of OpenVPN inbounds takes only the queries to the pushed resolver: a client or
-// another Proximity that asks a server of its own gets a real answer, not a placeholder.
-func (state *buildState) attachTun(capture bool) {
-	hijack := []string{"any:53"}
-	if !capture {
-		hijack = []string{link.InboundDNS + ":53"}
-	}
+// NOTE: The TUN takes only the queries to the pushed resolver of the OpenVPN inbounds: a client
+// or another Proximity that asks a server of its own gets a real answer, not a placeholder.
+// Capture sends every DNS query of the host to the same address (DNAT, see link.Capture),
+// because mihomo cannot tell the queries of the host from those of the clients.
+func (state *buildState) attachTun() {
 	state.document.Tun = &tunSection{Enable: true, Device: link.CaptureDevice, Stack: "gvisor",
-		DNSHijack: hijack}
+		DNSHijack: []string{link.InboundDNS + ":53"}}
 	state.document.Sniffer = &snifferSection{Enable: true, Sniff: map[string]sniffPorts{
 		"HTTP": {Ports: []string{"80", "8080-8880"}}, "TLS": {Ports: []string{"443", "8443"}},
 		"QUIC": {Ports: []string{"443", "8443"}}}}
@@ -315,7 +312,7 @@ func (state *buildState) buildInbounds() {
 		if server := inbound.OpenVPN; server != nil {
 			match = "SRC-IP-CIDR," + server.Network
 			if state.document.Tun == nil {
-				state.attachTun(false)
+				state.attachTun()
 			}
 		} else {
 			state.document.Listeners = append(state.document.Listeners, state.makeListener(inbound))

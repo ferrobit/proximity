@@ -56,6 +56,7 @@ type Server struct {
 	layout    router.Layout
 	probe     probeState
 	dnsHosts  map[string][]string
+	names     []string
 	system    []string
 	naming    bool
 	captured  bool
@@ -103,6 +104,7 @@ const sessionLifetime = 7 * 24 * time.Hour
 const maxBodySize = 4 << 20
 const pollInterval = 500 * time.Millisecond
 const nameTimeout = 5 * time.Second
+const nameInterval = 5 * time.Minute
 const measureInterval = 2 * time.Second
 const saveInterval = 30 * time.Second
 const failedLoginDelay = 700 * time.Millisecond
@@ -312,6 +314,23 @@ func (server *Server) resolveNames(names []string) {
 	}
 }
 
+// NOTE: An address in the hosts of the router stays there until the name is asked again: the
+// names are asked after every apply and every 5 minutes, so a moved server is followed.
+func (server *Server) refreshNames() {
+	server.mutex.Lock()
+	defer server.mutex.Unlock()
+	if len(server.names) != 0 {
+		server.startNames()
+	}
+}
+
+func (server *Server) startNames() {
+	if !server.naming {
+		server.naming = true
+		go server.resolveNames(server.names)
+	}
+}
+
 func (server *Server) queryTime(ctx context.Context, address string, mark int) (time.Duration,
 	error) {
 	if server.manager == nil {
@@ -343,7 +362,7 @@ func (server *Server) loop(ctx context.Context) {
 	poll, save := time.NewTicker(pollInterval), time.NewTicker(saveInterval)
 	defer poll.Stop()
 	defer save.Stop()
-	measured, watched := time.Now(), time.Now()
+	measured, watched, named := time.Now(), time.Now(), time.Now()
 	for {
 		select {
 		case <-ctx.Done():
@@ -365,6 +384,10 @@ func (server *Server) loop(ctx context.Context) {
 			if time.Since(watched) >= measureInterval {
 				server.watchSystem()
 				watched = time.Now()
+			}
+			if time.Since(named) >= nameInterval {
+				server.refreshNames()
+				named = time.Now()
 			}
 		case <-save.C:
 			if err := server.tracker.Save(); err != nil {
@@ -581,10 +604,10 @@ func (server *Server) synchronize() {
 	server.mutex.Lock()
 	defer server.mutex.Unlock()
 	if server.warnings, server.failure = warnings, ""; err == nil {
-		server.layout = layout
-		if names := router.ServerNames(generated, links); running && !server.naming {
-			server.naming = true
-			go server.resolveNames(names)
+		server.layout, server.names = layout, nil
+		if running {
+			server.names = router.ServerNames(generated, links)
+			server.startNames()
 		}
 	} else {
 		server.failure = err.Error()

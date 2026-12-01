@@ -23,9 +23,9 @@
 </p>
 
 <p align="center">
-  <img alt="Tests" src="https://img.shields.io/badge/tests-175%20passing-brightgreen">
-  <img alt="Coverage" src="https://img.shields.io/badge/coverage-94.2%25-brightgreen"><br>
-  <sub><b>175</b> Go tests, <b>94.2%</b> statement coverage, 190 end-to-end checks on
+  <img alt="Tests" src="https://img.shields.io/badge/tests-176%20passing-brightgreen">
+  <img alt="Coverage" src="https://img.shields.io/badge/coverage-94.1%25-brightgreen"><br>
+  <sub><b>176</b> Go tests, <b>94.1%</b> statement coverage, 194 end-to-end checks on
   <a href="docs/development.md#test-stands">ready stands</a></sub>
 </p>
 

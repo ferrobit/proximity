@@ -560,6 +560,27 @@ func TestServer_Hits(t *testing.T) {
 	require.Equal(t, map[string]any{}, body["hits"])
 }
 
+func TestServer_RefreshNames(t *testing.T) {
+	server := makeServer(t)
+	server.refreshNames()
+	require.False(t, server.naming)
+	server.mutex.Lock()
+	server.names = []string{"localhost"}
+	server.mutex.Unlock()
+	server.refreshNames()
+	require.Eventually(t, func() bool {
+		server.mutex.Lock()
+		defer server.mutex.Unlock()
+		return !server.naming && len(server.dnsHosts["localhost"]) != 0
+	}, 5*time.Second, 10*time.Millisecond)
+	server.mutex.Lock()
+	server.naming, server.dnsHosts = true, map[string][]string{}
+	server.mutex.Unlock()
+	server.refreshNames()
+	time.Sleep(50 * time.Millisecond)
+	require.Empty(t, server.dnsHosts)
+}
+
 func TestServer_ResolveNames(t *testing.T) {
 	server := makeServer(t)
 	server.resolveNames([]string{"localhost"})

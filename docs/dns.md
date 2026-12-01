@@ -132,8 +132,8 @@ An OpenVPN inbound pushes a DNS server to its clients:
 | addresses | these servers; their answers are real |
 
 A client that asks any other server gets a real answer too: only the queries to
-`198.18.0.2` are taken by the router (with host capture on, every query of the host is
-taken). When **another Proximity** uses the inbound as its tunnel, it resolves the names
+`198.18.0.2` are taken by the router, also with host capture on (the queries of the host
+itself are all sent to `198.18.0.2`, the queries of the clients are not). When **another Proximity** uses the inbound as its tunnel, it resolves the names
 of its settings through the tunnel and needs real answers: it asks the DNS servers of the
 inbound, or fill in real servers in the inbound.
 
