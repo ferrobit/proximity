@@ -33,3 +33,6 @@ services:
       TZ: ${TZ:-UTC}
     volumes:
       - ${PROXIMITY_CONFIG_DIR:-${HOME}/.config/proximity}:/config
+      # The real DNS servers of a systemd-resolved host: /etc/resolv.conf has only its stub
+      # 127.0.0.53, which captured traffic cannot use (it would ask Proximity itself).
+      - /run/systemd/resolve:/run/systemd/resolve:ro

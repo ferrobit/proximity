@@ -6,12 +6,15 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"os"
 	"slices"
 	"strings"
 	"time"
 )
 
 type ResolveFunc func(ctx context.Context, host string) ([]string, error)
+
+const maxHostServers = 3
 
 var placeholders = netip.MustParsePrefix(CaptureFakeIPRange).Masked()
 var openvpnResolved = []string{"remote", "http-proxy", "socks-proxy"}
@@ -22,6 +25,37 @@ func SystemResolve(ctx context.Context, host string) ([]string, error) {
 		return nil, fmt.Errorf("failed to resolve '%v': %w", host, err)
 	}
 	return result, nil
+}
+
+// NOTE: The servers of the host stand in for the resolver of the system while the host is
+// captured: a local stub (systemd-resolved on 127.0.0.53) would ask its servers through the
+// capture and get fake-IP back. The first file with a usable server wins.
+func HostServers(paths []string) []string {
+	for _, path := range paths {
+		if result := readServers(path); len(result) != 0 {
+			return result
+		}
+	}
+	return []string{}
+}
+
+func readServers(path string) []string {
+	result := []string{}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return result
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		if fields := strings.Fields(line); len(fields) < 2 || fields[0] != "nameserver" {
+			continue
+		} else if address, err := netip.ParseAddr(fields[1]); err != nil || !external(address) {
+			continue
+		} else if text := address.Unmap().String(); !slices.Contains(result, text) &&
+			len(result) < maxHostServers {
+			result = append(result, text)
+		}
+	}
+	return result
 }
 
 // NOTE: openvpn resolves a name with the resolver of the system, which gives placeholder
@@ -70,6 +104,12 @@ func resolveOpenVPN(text string, lookupFunc func(host string) ([]string, error))
 		return "", notes, failure
 	}
 	return strings.Join(result, "\n"), notes, nil
+}
+
+func external(address netip.Addr) bool {
+	address = address.Unmap()
+	return !address.IsLoopback() && !address.IsUnspecified() && address.Zone() == "" &&
+		!placeholders.Contains(address)
 }
 
 func usable(text string) bool {

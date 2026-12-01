@@ -416,7 +416,11 @@ func TestDefaultTools_Environment(t *testing.T) {
 	require.Equal(t, "awg", tools.AmneziaWG)
 	require.Equal(t, "ping", tools.Ping)
 	require.Equal(t, "oathtool", tools.Oathtool)
+	require.Equal(t, []string{"/etc/resolv.conf", "/run/systemd/resolve/resolv.conf"},
+		tools.ResolvConf)
 	require.Equal(t, 51007, Table(7))
+	t.Setenv("PROXIMITY_RESOLV_CONF", "/tmp/resolv.conf")
+	require.Equal(t, "/tmp/resolv.conf", DefaultTools().ResolvConf[0])
 }
 
 func TestDialProbe_Targets(t *testing.T) {
@@ -456,6 +460,28 @@ func TestFindOverlap_Networks(t *testing.T) {
 	for _, network := range inboundNetworks() {
 		require.True(t, strings.HasPrefix(network.device, "proximity_i"))
 	}
+}
+
+func TestHostServers_Files(t *testing.T) {
+	directory := t.TempDir()
+	write := func(name string, text string) string {
+		path := filepath.Join(directory, name)
+		require.NoError(t, os.WriteFile(path, []byte(text), 0o600))
+		return path
+	}
+	stub := write("stub.conf", "# stub\nnameserver 127.0.0.53\noptions edns0 trust-ad\n"+
+		"search lan\n")
+	resolved := write("resolved.conf", "nameserver 192.0.2.53\n; comment\nnameserver\n"+
+		"nameserver bad\nnameserver 0.0.0.0\nnameserver ::1\nnameserver 198.18.0.2\n"+
+		"nameserver fe80::1%eth0\nnameserver ::ffff:192.0.2.54\nnameserver 192.0.2.53\n"+
+		"nameserver 2001:db8::53\nnameserver 192.0.2.55\n")
+	missing := filepath.Join(directory, "missing.conf")
+	require.Equal(t, []string{"192.0.2.53", "192.0.2.54", "2001:db8::53"},
+		HostServers([]string{missing, stub, resolved}))
+	require.Equal(t, []string{"192.0.2.53", "192.0.2.54", "2001:db8::53"},
+		HostServers([]string{resolved, write("other.conf", "nameserver 192.0.2.1\n")}))
+	require.Equal(t, []string{}, HostServers([]string{stub, missing}))
+	require.Equal(t, []string{}, HostServers(nil))
 }
 
 func TestInterfaces_Loopback(t *testing.T) {

@@ -31,6 +31,7 @@ type Tools struct {
 	Ip6tables  string
 	Forwarding string
 	Faketime   string
+	ResolvConf []string
 }
 
 type Interface struct {
@@ -45,6 +46,8 @@ const inboundTableLimit = 61100
 const rulePriority = "5100"
 const inboundPriority = "5140"
 const forwardingPath = "/proc/sys/net/ipv4/ip_forward"
+const resolvConfPath = "/etc/resolv.conf"
+const resolvedConfPath = "/run/systemd/resolve/resolv.conf"
 const forwardChain = "FORWARD"
 const firewallWait = "5"
 const blackholeMetric = "4294967295"
@@ -65,7 +68,8 @@ func DefaultTools() Tools {
 		Ip6tables: lookup("PROXIMITY_IP6TABLES",
 			strings.Replace(lookup("PROXIMITY_IPTABLES", "iptables"), "iptables", "ip6tables", 1)),
 		Forwarding: lookup("PROXIMITY_FORWARDING", forwardingPath),
-		Faketime:   lookup("PROXIMITY_FAKETIME", findFaketime())}
+		Faketime:   lookup("PROXIMITY_FAKETIME", findFaketime()),
+		ResolvConf: []string{lookup("PROXIMITY_RESOLV_CONF", resolvConfPath), resolvedConfPath}}
 }
 
 func InboundTable(slot int) int {

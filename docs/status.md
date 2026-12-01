@@ -1,6 +1,6 @@
 # Project status
 
-Version **1.2.0**. 167 Go tests pass, total statement coverage 94.2% (81.4–99.1% per
+Version **1.2.0**. 171 Go tests pass, total statement coverage 94.1% (81.4–99.1% per
 package). The numbers are written by `make coverage-docs`; per-package coverage is in
 [Development](development.md#tests).
 
@@ -29,8 +29,8 @@ package). The numbers are written by `make coverage-docs`; per-package coverage 
   `FORWARD` policy, firewalld / ufw hosts), OpenVPN clients on Windows, macOS and phones.
 - `docker-compose.yml` with a real `network_mode: host` on a physical machine;
   `PROCESS-NAME` routes.
-- Interaction of capture with systemd-resolved, NetworkManager, firewalld and other VPN
-  clients on the host.
+- Interaction of capture with NetworkManager, firewalld and other VPN clients on the host;
+  systemd-resolved is checked only with a stub on `127.0.0.53` in a network namespace.
 - macOS and Windows (Docker Desktop), the `proximity.ps1` script.
 - IPv6 capture, dynamic OTP challenge (CRV1), `tap` devices.
 - Importing a real Amnezia `vpn://` key and QR code.

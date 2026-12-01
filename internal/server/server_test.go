@@ -1366,6 +1366,50 @@ func TestServer_Setup(t *testing.T) {
 	}
 }
 
+func TestServer_SystemDNS(t *testing.T) {
+	server := makeServer(t)
+	directory := t.TempDir()
+	stub, resolved := filepath.Join(directory, "stub.conf"), filepath.Join(directory, "resolved.conf")
+	require.NoError(t, os.WriteFile(stub, []byte("nameserver 127.0.0.53\n"), 0o600))
+	server.options.Tools.ResolvConf = []string{stub, resolved}
+	server.watchSystem()
+	require.Empty(t, server.dirty)
+	server.options.HostNetwork = true
+	server.watchSystem()
+	require.Empty(t, server.dirty)
+	require.NoError(t, os.WriteFile(resolved, []byte("nameserver 192.0.2.53\n"), 0o600))
+	server.watchSystem()
+	require.Len(t, server.dirty, 1)
+	<-server.dirty
+	server.mutex.Lock()
+	server.running = false
+	server.mutex.Unlock()
+	server.synchronize()
+	require.Equal(t, []string{"192.0.2.53"}, server.system)
+	server.watchSystem()
+	require.Empty(t, server.dirty)
+	{
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		result := server.inspect(ctx, toolRequest{Host: "name.test", Port: 443})
+		require.Len(t, result.Outbounds, 1)
+		require.Equal(t, config.TargetDirect, result.Outbounds[0].ID)
+		require.Len(t, result.Outbounds[0].Resolvers, 1)
+		require.Equal(t, "192.0.2.53", result.Outbounds[0].Resolvers[0].Server)
+	}
+	{
+		require.NoError(t, server.store.Update(func(config *config.Config) error {
+			config.Settings.Capture = false
+			return nil
+		}))
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		result := server.inspect(ctx, toolRequest{Host: "localhost", Port: 443})
+		require.Equal(t, systemResolver, result.Outbounds[0].Resolvers[0].Server)
+		require.Contains(t, result.Outbounds[0].Resolvers[0].Addresses, "127.0.0.1")
+	}
+}
+
 func TestServer_Time(t *testing.T) {
 	server := makeServer(t)
 	admin := login(t, server, "admin", "secret123")

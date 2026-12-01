@@ -115,6 +115,22 @@ through which outbounds it answers and how fast.
 - An HTTP proxy often opens only port 443: plain DNS over TCP (port 53) is refused, use
   `https://…`.
 
+## Nothing resolves while the host is captured (Linux)
+
+Every name fails, addresses work, **Tools** shows `198.18.…` as the answer of the router or
+`connect: network is unreachable`, a VPN does not come back (`has only placeholder (fake-IP)
+addresses`), and a restart of the container helps for a while.
+
+- Versions before the fix asked the local resolver of the host (systemd-resolved,
+  `127.0.0.53`), which forwards the query back into Proximity: see
+  [The resolver of the host](dns.md#the-resolver-of-the-host). Update, and recreate the
+  container with the current `docker-compose.yml` (it mounts `/run/systemd/resolve`):
+  `scripts/proximity.sh up -d --build`.
+- The container log says `DNS servers of the host: …`; `none` or the Dashboard warning
+  *DNS servers of the host are not found* means `1.1.1.1` and `8.8.8.8` answer. Fill in the
+  default servers in **Settings → Router → DNS** (exit *Host*) to choose them yourself; the
+  same is the workaround for an old version.
+
 ## An outbound cannot resolve its server (`failed to resolve …`)
 
 - The name of a proxy server, of an OpenVPN `remote` or of an AmneziaWG `Endpoint` is

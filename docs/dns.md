@@ -9,6 +9,7 @@ resolve anywhere else. Proximity asks every name where its traffic leaves.
 - [Which routes bind names](#which-routes-bind-names)
 - [Servers given by name](#servers-given-by-name)
 - [Names in the settings](#names-in-the-settings)
+- [The resolver of the host](#the-resolver-of-the-host)
 - [Placeholder addresses (fake-IP)](#placeholder-addresses-fake-ip)
 - [OpenVPN inbounds and DNS](#openvpn-inbounds-and-dns)
 - [Check it](#check-it)
@@ -23,7 +24,7 @@ query leaves through that outbound:
 | An outbound with servers on its **DNS** tab | those servers, through the outbound (or the exit chosen on the tab) |
 | A VPN with *Use DNS servers pushed by VPN* / *…from configuration* | the servers of the VPN, through the tunnel |
 | A SOCKS5 or HTTP proxy without servers of its own | the proxy itself (the name is sent as is) |
-| `DIRECT`, HOST, a VPN without DNS | the default servers of **Settings → Router → DNS** (empty: the resolver of the container) |
+| `DIRECT`, HOST, a VPN without DNS | the default servers of **Settings → Router → DNS** (empty: the [resolver of the host](#the-resolver-of-the-host)) |
 | A fallback | the servers of its first working member |
 | No route (*Everything else*) | the servers of the default target, if it has its own; else the default servers |
 
@@ -96,6 +97,22 @@ guarantees:
   that waits for it) — the name of a VPN server would otherwise wait for the VPN;
 - the check target of AmneziaWG and the health check URL of a fallback are resolved by
   the DNS of the tunnel, where their connection goes.
+
+## The resolver of the host
+
+Without default servers the names go to the resolver of the host. While the host is
+captured (Linux, host mode) Proximity cannot use the local resolver of the host: a stub such
+as systemd-resolved on `127.0.0.53` would forward the query back into Proximity and get a
+placeholder address. Proximity asks the real servers of the host instead:
+
+- the servers of `/etc/resolv.conf`, when they are not a local stub;
+- else the list of systemd-resolved, `/run/systemd/resolve/resolv.conf` (`docker-compose.yml`
+  mounts it);
+- else `1.1.1.1` and `8.8.8.8`, with a warning on the Dashboard.
+
+The list follows the network of the host within a few seconds; the container log says
+`DNS servers of the host: …`. To choose the servers yourself, fill in the default servers in
+**Settings → Router → DNS**.
 
 ## Placeholder addresses (fake-IP)
 

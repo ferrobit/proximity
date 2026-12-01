@@ -214,9 +214,9 @@ every mode.
 | Transparent capture | `enhanced-mode: fake-ip`, range `198.18.0.1/16`, `dns-hijack: any:53` (every query of the host) |
 | OpenVPN inbound without capture | the same fake-IP resolver, but `dns-hijack: 198.18.0.2:53`: only the queries to the pushed resolver; a client that asks a server of its own (the **DNS servers** of the inbound, another Proximity behind the tunnel) gets a real answer |
 | Servers of an outbound (tab **DNS**, DNS of a VPN) | `nameserver-policy`: the domains of the routes to the outbound (and the domains pushed by the VPN) → `server#outbound`, the query goes through the outbound |
-| Default servers (**Settings → Router → DNS**) | `nameserver` and the policy entries of `DIRECT` routes; `system` when none are set |
+| Default servers (**Settings → Router → DNS**) | `nameserver` and the policy entries of `DIRECT` routes; the resolver of the system when none are set (below) |
 | Names without a route | `nameserver`: the servers of the default target when it has its own, else the default servers |
-| Names of DNS servers | `default-nameserver`: the default servers given by address, else `system`; a server of an outbound given by name is resolved through the servers of the same outbound and written to `hosts` (below) |
+| Names of DNS servers | `default-nameserver`: the default servers given by address, else the resolver of the system; a server of an outbound given by name is resolved through the servers of the same outbound and written to `hosts` (below) |
 | Keyword, wildcard and regex routes | an inline rule set per route (`rule-providers: proximity-dns-N`, behavior `classical`) and the policy key `rule-set:proximity-dns-N` |
 | Check target of AmneziaWG, health check URL of a fallback | an exact policy entry with the servers of the tunnel (of the first working member of the fallback) |
 
@@ -230,6 +230,20 @@ tunnel or a HOST outbound, or by the default servers for `DIRECT`.
 transport itself: UDP through a SOCKS5 proxy without UDP or through an HTTP proxy fails, so
 for such an exit a server given by address is written as `tcp://…` and `udp://` / `quic://`
 servers are skipped with a warning. A split HTTP outbound takes port 443 through `ID~https`.
+
+**The resolver of the system.** Without capture it is mihomo `system` (the `/etc/resolv.conf`
+of the container). While the host is captured `system` would ask the router itself: in host
+mode the container copies the `/etc/resolv.conf` of the host, on a systemd-resolved host it
+names only the stub `127.0.0.53`, the stub asks its servers, the capture takes that query
+(`dns-hijack: any:53`) and mihomo answers with fake-IP. mihomo then dials `198.18.x.x`, every
+name fails, a VPN cannot resolve its `remote` and stays down. So under capture the generator
+writes the servers of the host instead (`SystemServers`, `link.HostServers`): the first of
+`/etc/resolv.conf` and `/run/systemd/resolve/resolv.conf` (the list of systemd-resolved,
+mounted by `docker-compose.yml`) with a usable address — not loopback, not fake-IP, up to 3.
+They are asked directly: the routing mark of mihomo passes the capture. Without such a
+server `1.1.1.1` and `8.8.8.8` answer and the router shows a warning. The server checks the
+files every 2 s and applies the configuration again when the list changes (another network
+of the host). **Tools** asks the same servers in place of `system`.
 
 **Order.** Routes take the first match; mihomo keeps `nameserver-policy` in the order of
 the file, puts consecutive domains into one tree (the most specific domain wins) and stops

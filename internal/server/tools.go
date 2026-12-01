@@ -518,10 +518,14 @@ func (server *Server) inspect(ctx context.Context, body toolRequest) lookupResul
 			result.Addresses = addresses
 		}
 	})
+	server.mutex.Lock()
+	system := router.SystemServers(router.Options{System: server.system,
+		Capture: server.options.HostNetwork && snapshot.Settings.Capture})
+	server.mutex.Unlock()
 	for index, outbound := range targets {
 		servers := resolvers[outbound.ID]
 		if len(servers) == 0 {
-			servers = []string{systemResolver}
+			servers = system
 		}
 		group.Go(func() {
 			result.Outbounds[index] = server.checkOutbound(ctx, outbound, links, servers,

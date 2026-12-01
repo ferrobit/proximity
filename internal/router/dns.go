@@ -104,6 +104,18 @@ func ServerNames(snapshot config.Config, links map[string]link.Status) []string 
 	return result
 }
 
+// NOTE: While the host is captured the resolver of the system is the router itself: a stub of
+// the host (systemd-resolved on 127.0.0.53) asks its servers through the capture and gets
+// fake-IP back. The servers of the host stand in for it, public servers when it has none.
+func SystemServers(options Options) []string {
+	if !options.Capture {
+		return []string{config.DNSSystem}
+	} else if len(options.System) != 0 {
+		return options.System
+	}
+	return fallbackServers
+}
+
 func makeEntry(rule rules.Rule, upstreams []dnsUpstream) (dnsEntry, bool) {
 	switch rule.Directive {
 	case rules.Domain:
@@ -305,7 +317,20 @@ func (state *buildState) global() []dnsUpstream {
 	if result := state.upstreams(settings.Servers, settings.Exit, "settings"); len(result) != 0 {
 		return result
 	}
-	return []dnsUpstream{{text: config.DNSSystem, address: true}}
+	return state.system()
+}
+
+func (state *buildState) system() []dnsUpstream {
+	if !state.capture {
+		return []dnsUpstream{{text: config.DNSSystem, address: true}}
+	} else if len(state.servers) == 0 && !state.fallback {
+		state.fallback = true
+		state.warnf("DNS servers of the host are not found, only a local resolver: %v answer "+
+			"instead of the resolver of the system while the host is captured; set the default "+
+			"DNS servers in Settings", strings.Join(fallbackServers, ", "))
+	}
+	return state.upstreams(SystemServers(Options{Capture: true, System: state.servers}),
+		config.ViaHost, "the host")
 }
 
 // NOTE: A keyword, wildcard or regex route cannot be a key of nameserver-policy: its patterns
@@ -474,7 +499,7 @@ func (state *buildState) pins(entries []dnsEntry, base []dnsUpstream,
 					upstreams = allowed(global, forbidden)
 				}
 				if len(upstreams) == 0 {
-					upstreams = []dnsUpstream{{text: config.DNSSystem, address: true}}
+					upstreams = state.system()
 				}
 				pinned[host] = upstreams
 				for _, upstream := range upstreams {
@@ -568,7 +593,7 @@ func (state *buildState) buildDNS(target string) {
 		}
 	}
 	if len(dns.Bootstrap) == 0 {
-		dns.Bootstrap = []string{config.DNSSystem}
+		dns.Bootstrap = serverTexts(state.system())
 	}
 	if state.document.Tun != nil {
 		dns.EnhancedMode = "fake-ip"

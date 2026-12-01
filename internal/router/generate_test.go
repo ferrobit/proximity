@@ -267,15 +267,17 @@ func TestGenerate_DNSPolicy(t *testing.T) {
 	tunnel, proxy, system := []string{"10.8.0.1#OpenVPN 1"}, []string{"8.8.8.8#SOCKS5 1"},
 		[]string{"system"}
 	{
-		data, warnings, err := Generate(snapshot, links, Options{Socket: "socket", Capture: true})
+		host := []string{"192.168.1.1"}
+		data, warnings, err := Generate(snapshot, links, Options{Socket: "socket", Capture: true,
+			System: host})
 		require.NoError(t, err)
 		require.Empty(t, warnings)
 		result := document{}
 		require.NoError(t, json.Unmarshal(data, &result))
 		require.Equal(t, &dnsSection{Enable: true, EnhancedMode: "fake-ip",
-			FakeIPRange: link.CaptureFakeIPRange, Bootstrap: system, Nameserver: system,
-			Policy: policyList{{"+.www.corp.test", system}, {"+.corp.test", tunnel},
-				{"geosite:google", system}, {"a.test", proxy}, {"rule-set:proximity-dns-1", proxy},
+			FakeIPRange: link.CaptureFakeIPRange, Bootstrap: host, Nameserver: host,
+			Policy: policyList{{"+.www.corp.test", host}, {"+.corp.test", tunnel},
+				{"geosite:google", host}, {"a.test", proxy}, {"rule-set:proximity-dns-1", proxy},
 				{"+.vpn.test", tunnel}}}, result.DNS)
 		require.Equal(t, map[string]ruleProvider{"proximity-dns-1": {Type: "inline",
 			Behavior: "classical", Payload: []string{"DOMAIN-KEYWORD,key"}}}, result.Providers)
@@ -519,7 +521,7 @@ func TestGenerate_Minimal(t *testing.T) {
 
 func TestGenerate_Capture(t *testing.T) {
 	snapshot := config.Default()
-	data, _, err := Generate(snapshot, nil, Options{Socket: "socket", Capture: true,
+	data, warnings, err := Generate(snapshot, nil, Options{Socket: "socket", Capture: true,
 		ProxyBind: "127.0.0.1"})
 	require.NoError(t, err)
 	result := document{}
@@ -535,8 +537,10 @@ func TestGenerate_Capture(t *testing.T) {
 	require.Equal(t, sniffPorts{Ports: []string{"80", "8080-8880"}}, result.Sniffer.Sniff["HTTP"])
 	require.Contains(t, result.Sniffer.Sniff, "QUIC")
 	require.Equal(t, &dnsSection{Enable: true, EnhancedMode: "fake-ip",
-		FakeIPRange: link.CaptureFakeIPRange, Bootstrap: []string{"system"},
-		Nameserver: []string{"system"}, Policy: policyList{}}, result.DNS)
+		FakeIPRange: link.CaptureFakeIPRange, Bootstrap: []string{"1.1.1.1", "8.8.8.8"},
+		Nameserver: []string{"1.1.1.1", "8.8.8.8"}, Policy: policyList{}}, result.DNS)
+	require.Len(t, warnings, 1)
+	require.Contains(t, warnings[0], "DNS servers of the host are not found")
 }
 
 func TestGenerate_CaptureProxyDNS(t *testing.T) {
@@ -554,6 +558,65 @@ func TestGenerate_CaptureProxyDNS(t *testing.T) {
 	require.Contains(t, result.Rules, "DOMAIN-SUFFIX,pki.elvees.com,SOCKS5 1")
 	require.Equal(t, "fake-ip", result.DNS.EnhancedMode)
 	require.Empty(t, result.DNS.Policy)
+}
+
+func TestGenerate_CaptureSystem(t *testing.T) {
+	tunnel := config.Outbound{Type: config.TypeOpenVPN, ID: "V", Enabled: true,
+		OpenVPN: &config.OpenVPNOptions{Config: "client\nremote vpn.other.test 1194\n", UseDNS: true}}
+	build := func(links map[string]link.Status, servers []string, options Options) (*dnsSection,
+		[]string) {
+		snapshot := config.Default()
+		_, err := snapshot.AddOutbound(tunnel)
+		require.NoError(t, err)
+		snapshot.Settings.DefaultTarget = "V"
+		snapshot.Settings.DNS = config.DNSOptions{Servers: servers, Exit: config.ViaHost}
+		require.NoError(t, snapshot.Validate())
+		data, warnings, err := Generate(snapshot, links, options)
+		require.NoError(t, err)
+		result := document{}
+		require.NoError(t, json.Unmarshal(data, &result))
+		return result.DNS, warnings
+	}
+	up := map[string]link.Status{"V": {State: link.StateUp, DNS: []string{"10.8.0.1"}}}
+	down := map[string]link.Status{"V": {State: link.StateReconnecting}}
+	host := []string{"192.168.1.1", "[2001:db8::53]"}
+	captured := Options{Socket: "socket", Capture: true,
+		System: []string{"192.168.1.1", "2001:db8::53"}}
+	{
+		result, warnings := build(up, nil, captured)
+		require.Empty(t, warnings)
+		require.Equal(t, host, result.Bootstrap)
+		require.Equal(t, []string{"10.8.0.1#V"}, result.Nameserver)
+		require.Equal(t, policyList{{"vpn.other.test", host}}, result.Policy)
+		result, warnings = build(down, nil, captured)
+		require.Empty(t, warnings)
+		require.Equal(t, host, result.Bootstrap)
+		require.Equal(t, host, result.Nameserver)
+		require.Empty(t, result.Policy)
+	}
+	{
+		result, warnings := build(up, nil, Options{Socket: "socket", Capture: true})
+		require.Len(t, warnings, 1)
+		require.Contains(t, warnings[0], "1.1.1.1, 8.8.8.8 answer instead of the resolver")
+		require.Equal(t, fallbackServers, result.Bootstrap)
+		require.Equal(t, policyList{{"vpn.other.test", fallbackServers}}, result.Policy)
+	}
+	{
+		result, warnings := build(up, []string{"https://dns.example.com/dns-query"}, captured)
+		require.Empty(t, warnings)
+		require.Equal(t, host, result.Bootstrap)
+		result, warnings = build(up, []string{"9.9.9.9"}, Options{Socket: "socket",
+			Capture: true})
+		require.Empty(t, warnings)
+		require.Equal(t, []string{"9.9.9.9"}, result.Bootstrap)
+		require.Equal(t, policyList{{"vpn.other.test", []string{"9.9.9.9"}}}, result.Policy)
+	}
+	{
+		result, warnings := build(down, nil, Options{Socket: "socket", System: []string{"10.0.0.1"}})
+		require.Empty(t, warnings)
+		require.Equal(t, []string{"system"}, result.Bootstrap)
+		require.Equal(t, []string{"system"}, result.Nameserver)
+	}
 }
 
 func TestGenerate_Probe(t *testing.T) {
@@ -726,6 +789,13 @@ func TestPolicyList_JSON(t *testing.T) {
 		require.ErrorContains(t, result.UnmarshalJSON([]byte(`{"a":["b"],`)),
 			"failed to decode policy key")
 	}
+}
+
+func TestSystemServers_Capture(t *testing.T) {
+	require.Equal(t, []string{"system"}, SystemServers(Options{System: []string{"192.0.2.53"}}))
+	require.Equal(t, []string{"192.0.2.53"}, SystemServers(Options{Capture: true,
+		System: []string{"192.0.2.53"}}))
+	require.Equal(t, []string{"1.1.1.1", "8.8.8.8"}, SystemServers(Options{Capture: true}))
 }
 
 func TestUsed_Targets(t *testing.T) {

@@ -2,6 +2,30 @@
 
 ## DNS
 
+- [ ] **Stand `dns`: a host with a stub resolver on `127.0.0.53`**
+  - The fix below was checked in network namespaces, not in the stand: the sandbox cannot
+    build the image. Add a stub (`forwarder` to `1.1.1.1`) to `proximity-stand-host`, mount
+    a resolved list into the capture container, check Tools and a VPN restart.
+- [x] **Capture on a systemd-resolved host: the resolver `system` gets fake-IP from mihomo**
+  - Done: while the host is captured the generator never writes `system`: the servers of the
+    host stand in for it (`router.SystemServers`, `link.HostServers`): the first of
+    `/etc/resolv.conf` and `/run/systemd/resolve/resolv.conf` (mounted by
+    `docker-compose.yml`) with a usable address (not loopback, not fake-IP, no zone, up to
+    3), else `1.1.1.1`, `8.8.8.8` and a warning. Used for `nameserver`, `default-nameserver`
+    and the pins; the server rereads the files every 2 s and applies again on a change;
+    **Tools** asks the same servers in place of `system`. Docs:
+    [DNS](docs/dns.md#the-resolver-of-the-host), architecture, troubleshooting.
+  - Cause (found 2026-12-01): in host mode the container copies the host `/etc/resolv.conf`
+    (`nameserver 127.0.0.53`). mihomo `system` asked the stub, the stub asked its upstream,
+    that query was captured (`dns-hijack any:53`) and mihomo answered it with fake-IP: every
+    name failed, IP worked, a VPN could not resolve its `remote` again and stayed down until
+    Proximity restarted.
+  - Checked: unit tests (`TestHostServers_Files`, `TestGenerate_CaptureSystem`,
+    `TestSystemServers_Capture`, `TestServer_SystemDNS`); the real binary with mihomo
+    1.19.34 in two network namespaces with a stub on `127.0.0.53`: before — Tools got
+    `198.18.0.7`; after — a real address, the list follows a changed
+    `/run/systemd/resolve/resolv.conf` within 2 s, without it the fallback and the warning.
+
 - [x] **DNS routing per outbound**
   - Done: every outbound has the tab **DNS**: its DNS servers (plain, `tcp://`, `tls://`,
     `https://`, `quic://`) and the exit of the queries (this outbound, Host, Router, another

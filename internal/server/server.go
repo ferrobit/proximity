@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -55,6 +56,7 @@ type Server struct {
 	layout    router.Layout
 	probe     probeState
 	dnsHosts  map[string][]string
+	system    []string
 	naming    bool
 	captured  bool
 	running   bool
@@ -341,7 +343,7 @@ func (server *Server) loop(ctx context.Context) {
 	poll, save := time.NewTicker(pollInterval), time.NewTicker(saveInterval)
 	defer poll.Stop()
 	defer save.Stop()
-	measured := time.Now()
+	measured, watched := time.Now(), time.Now()
 	for {
 		select {
 		case <-ctx.Done():
@@ -360,11 +362,30 @@ func (server *Server) loop(ctx context.Context) {
 				server.countHits()
 				measured = time.Now()
 			}
+			if time.Since(watched) >= measureInterval {
+				server.watchSystem()
+				watched = time.Now()
+			}
 		case <-save.C:
 			if err := server.tracker.Save(); err != nil {
 				server.options.Logf("%v", err)
 			}
 		}
+	}
+}
+
+// NOTE: The resolver of the host changes with its network (another Wi-Fi, a VPN of the host):
+// the router follows the servers that stand in for it while the host is captured.
+func (server *Server) watchSystem() {
+	if !server.options.HostNetwork {
+		return
+	}
+	system := link.HostServers(server.options.Tools.ResolvConf)
+	server.mutex.Lock()
+	changed := !slices.Equal(system, server.system)
+	server.mutex.Unlock()
+	if changed {
+		server.notify()
 	}
 }
 
@@ -530,12 +551,19 @@ func (server *Server) synchronize() {
 			generated.Inbounds[index].Enabled = false
 		}
 	}
+	system := link.HostServers(server.options.Tools.ResolvConf)
 	server.mutex.Lock()
-	hosts := maps.Clone(server.dnsHosts)
+	hosts, changed := maps.Clone(server.dnsHosts), !slices.Equal(system, server.system)
+	server.system = system
 	server.mutex.Unlock()
+	if changed {
+		server.options.Logf("DNS servers of the host: %v", cmp.Or(strings.Join(system, ", "),
+			"none"))
+	}
 	options := router.Options{Socket: server.mihomo.Socket(), ProxyBind: server.options.ProxyBind,
 		Capture:   server.options.HostNetwork && snapshot.Settings.Capture,
-		ProbePort: server.probe.port, ProbeSecret: server.probe.secret, Hosts: hosts}
+		ProbePort: server.probe.port, ProbeSecret: server.probe.secret, Hosts: hosts,
+		System: system}
 	data, warnings, err := router.Generate(generated, links, options)
 	if err == nil && running {
 		err = server.mihomo.Apply(data)

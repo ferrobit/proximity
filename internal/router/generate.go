@@ -65,6 +65,7 @@ type Options struct {
 	ProbePort   int
 	ProbeSecret string
 	Hosts       map[string][]string
+	System      []string
 }
 
 type Layout struct {
@@ -107,6 +108,9 @@ type buildState struct {
 	origins   []string
 	probe     map[string]string
 	providers map[string]ruleProvider
+	capture   bool
+	servers   []string
+	fallback  bool
 }
 
 const secureSuffix = "~https"
@@ -121,6 +125,8 @@ const originInbound = "inbound:"
 const ProbeListener = "proximity-probe"
 const probeUser = "probe"
 const listenLocal = "127.0.0.1"
+
+var fallbackServers = []string{"1.1.1.1", "8.8.8.8"}
 
 func Generate(snapshot config.Config, links map[string]link.Status, options Options) ([]byte,
 	[]string, error) {
@@ -222,7 +228,8 @@ func build(snapshot config.Config, links map[string]link.Status, options Options
 	state := &buildState{config: snapshot, links: links, variants: map[string][]rules.Variant{},
 		active:   map[string]bool{config.TargetDirect: true, config.TargetReject: true},
 		warnings: []string{}, cache: map[string][]dnsUpstream{}, origins: []string{},
-		probe: map[string]string{}, providers: map[string]ruleProvider{}}
+		probe: map[string]string{}, providers: map[string]ruleProvider{},
+		capture: options.Capture, servers: options.System}
 	settings := snapshot.Settings
 	state.document = document{MixedPort: settings.MixedPort, AllowLan: true,
 		BindAddress: settings.BindAddress, Mode: "rule", LogLevel: settings.LogLevel,
