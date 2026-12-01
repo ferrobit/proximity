@@ -43,3 +43,8 @@ export function timeTicks(end, range, spacing) {
   }
   return result
 }
+
+// NOTE: Border tokens of some dark themes almost match the card, so grid lines mix the text color.
+export function gridColor(token, dark) {
+  return `color-mix(in srgb, ${token.colorText} ${dark ? 18 : 12}%, ${token.colorBgContainer})`
+}

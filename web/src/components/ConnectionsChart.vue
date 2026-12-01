@@ -38,7 +38,8 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { SwapOutlined } from '@ant-design/icons-vue'
 import { theme } from 'ant-design-vue'
-import { clock, ranges, timeTicks } from './history'
+import { clock, gridColor, ranges, timeTicks } from './history'
+import { activeTheme } from '../themes/state'
 
 const props = defineProps({
   samples: { type: Array, required: true },
@@ -57,7 +58,7 @@ let observer = null
 
 const color = computed(() => token.value.colorPrimary)
 const colors = computed(() => ({ text: token.value.colorTextSecondary, muted: token.value.colorTextTertiary,
-  grid: token.value.colorBorderSecondary, surface: token.value.colorBgElevated, shadow: token.value.boxShadowSecondary }))
+  grid: gridColor(token.value, activeTheme.value.dark), surface: token.value.colorBgElevated, shadow: token.value.boxShadowSecondary }))
 const rangeLabel = computed(() => ranges.find((item) => item.value === props.range).label)
 const plotWidth = computed(() => width.value - margin.left - margin.right)
 const plotHeight = computed(() => height - margin.top - margin.bottom)

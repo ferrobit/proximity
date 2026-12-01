@@ -54,7 +54,8 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { BarChartOutlined, ClearOutlined } from '@ant-design/icons-vue'
 import { theme } from 'ant-design-vue'
-import { clock, ranges, timeTicks } from './history'
+import { clock, gridColor, ranges, timeTicks } from './history'
+import { activeTheme } from '../themes/state'
 
 const props = defineProps({
   samples: { type: Array, required: true },
@@ -81,7 +82,7 @@ const width = ref(0)
 let observer = null
 
 const colors = computed(() => ({ text: token.value.colorTextSecondary, muted: token.value.colorTextTertiary,
-  grid: token.value.colorBorderSecondary, hover: token.value.colorFillTertiary, surface: token.value.colorBgElevated,
+  grid: gridColor(token.value, activeTheme.value.dark), hover: token.value.colorFillTertiary, surface: token.value.colorBgElevated,
   shadow: token.value.boxShadowSecondary }))
 const rangeLabel = computed(() => ranges.find((item) => item.value === range.value).label)
 const bucket = computed(() => Math.max(props.step, range.value / columns))

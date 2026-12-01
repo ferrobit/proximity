@@ -63,7 +63,8 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { LineChartOutlined } from '@ant-design/icons-vue'
 import { theme } from 'ant-design-vue'
 import { rate } from '../format'
-import { clock, ranges, timeTicks } from './history'
+import { clock, gridColor, ranges, timeTicks } from './history'
+import { activeTheme } from '../themes/state'
 
 const props = defineProps({
   overview: { type: Object, required: true },
@@ -88,7 +89,7 @@ const width = ref(0)
 let observer = null
 
 const colors = computed(() => ({ text: token.value.colorTextSecondary, muted: token.value.colorTextTertiary,
-  grid: token.value.colorBorderSecondary, hover: token.value.colorFillTertiary, surface: token.value.colorBgElevated,
+  grid: gridColor(token.value, activeTheme.value.dark), hover: token.value.colorFillTertiary, surface: token.value.colorBgElevated,
   shadow: token.value.boxShadowSecondary }))
 const rangeLabel = computed(() => ranges.find((item) => item.value === props.range).label)
 const plotWidth = computed(() => width.value - margin.left - margin.right)
