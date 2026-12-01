@@ -1,6 +1,6 @@
 import { computed, reactive } from 'vue'
 import { loadCatalog } from './catalog.js'
-import { addThemes, libraryThemes, readLibrary, readSelection, removeTheme, writeSelection } from './library.js'
+import { addThemes, libraryKey, libraryThemes, readLibrary, readSelection, removeTheme, selectionKey, writeSelection } from './library.js'
 import { readThemeFiles } from './vscode.js'
 
 const media = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null
@@ -13,6 +13,24 @@ export const themeState = reactive({
 })
 
 if (media) media.addEventListener('change', (event) => { themeState.systemDark = event.matches })
+
+// NOTE: Another tab, or a page restored from the back-forward cache, may hold an old choice.
+export function syncThemes() {
+  const selected = readSelection(window.localStorage)
+  if (selected !== themeState.selected) themeState.selected = selected
+  const library = readLibrary(window.localStorage)
+  if (JSON.stringify(library) !== JSON.stringify(themeState.library)) themeState.library = library
+  if (media) themeState.systemDark = media.matches
+}
+
+window.addEventListener('storage', (event) => {
+  if (event.key === null || event.key === selectionKey || event.key === libraryKey) syncThemes()
+})
+window.addEventListener('pageshow', syncThemes)
+window.addEventListener('focus', syncThemes)
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') syncThemes()
+})
 
 export const themes = computed(() => [...catalog, ...libraryThemes(themeState.library)])
 

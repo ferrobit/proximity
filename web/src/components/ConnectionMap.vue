@@ -125,6 +125,7 @@ import { api, canEdit, id } from '../api'
 import { activeStates, targetOptions } from '../format'
 import { buildGraph, layoutGraph, nodeHeight, related } from './topology'
 import { toneLegend, toneTokens } from '../states'
+import { activeTheme } from '../themes/state'
 import OutboundDialog from '../views/OutboundDialog.vue'
 import InboundDialog from '../views/InboundDialog.vue'
 import RouteDialog from '../views/RouteDialog.vue'
@@ -161,7 +162,8 @@ let timer = null
 let observer = null
 
 const palette = computed(() => ({
-  '--map-surface': token.value.colorBgLayout, '--map-dots': token.value.colorBorder, '--node-surface': token.value.colorBgContainer,
+  '--map-surface': token.value.colorBgContainer, '--map-dots': token.value.colorBorder,
+  '--node-surface': `color-mix(in srgb, ${token.value.colorText} ${activeTheme.value.dark ? 8 : 4}%, ${token.value.colorBgContainer})`,
   '--node-border': token.value.colorBorderSecondary, '--node-shadow': token.value.boxShadowTertiary, '--text': token.value.colorText,
   '--text-secondary': token.value.colorTextSecondary, '--accent': token.value.colorPrimary,
   ...Object.fromEntries(Object.keys(toneTokens).map((tone) => [`--${tone}`, `var(--tone-${tone})`]))

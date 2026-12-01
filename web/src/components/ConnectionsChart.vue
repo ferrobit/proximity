@@ -47,7 +47,6 @@ const props = defineProps({
 })
 const { token } = theme.useToken()
 
-const color = '#0e9f97'
 const margin = { top: 12, right: 16, bottom: 24, left: 44 }
 const height = 260
 
@@ -56,6 +55,7 @@ const box = ref(null)
 const width = ref(0)
 let observer = null
 
+const color = computed(() => token.value.colorPrimary)
 const colors = computed(() => ({ text: token.value.colorTextSecondary, muted: token.value.colorTextTertiary,
   grid: token.value.colorBorderSecondary, surface: token.value.colorBgElevated, shadow: token.value.boxShadowSecondary }))
 const rangeLabel = computed(() => ranges.find((item) => item.value === props.range).label)
