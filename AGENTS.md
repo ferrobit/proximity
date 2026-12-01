@@ -81,6 +81,8 @@ Terse on purpose. One line per trap. Add a line when something new fails.
   expectation with the same helper (`certificateFingerprint`, `unmarshalError`).
 - Unit test with a server name asks real DNS: `Options.Resolve` (`sampleResolve`).
 - UDP test server on `lo` addresses: bind every address, not `0.0.0.0`.
+- Stand names outside the stand go to the host resolver: a host captured by Proximity answers
+  every name with fake-IP `198.18.x.x`. Unknown-name checks: `--dns <stand address>`.
 - `docker logs` writes to stderr too: `docker()` in `scripts/stands/lib.mjs`.
 - `docker restart` changes a `127.0.0.1::8899` port: `docker port` again / `signIn`;
   browser tests: fixed port.

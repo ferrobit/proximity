@@ -6,6 +6,10 @@
 # TCP connection, closed port, unknown name, URL), the ping (ICMP, TCP through the proxy, an
 # absent address), the access level and the page in a headless browser; takes the pictures
 # docs/images/tools-lookup.png and tools-ping.png.
+# NOTE: The checked instance gets the web server as its DNS server (no DNS there): the
+# embedded DNS of Docker still answers the names of the stand, other names fail at once. Its
+# usual upstream is the resolver of the host, and a host captured by Proximity answers every
+# name with a fake-IP (198.18.0.0/16), so "unknown name" would get an address.
 # Usage: make stand-tools, or bash scripts/stands/tools/check.sh   (about 30 seconds)
 # Needs the browser and the node modules of the screenshots (see scripts/screenshots.sh).
 # Variables: CHROME, SCREENSHOT_TOOLS, SCREENSHOT_OUTPUT and those of ../lib.sh.
@@ -27,7 +31,7 @@ stand_network_up
 docker run -d --name "$web" --network "$stand_network" --network-alias web.tools.test \
     "${STAND_WEB_IMAGE:-python:3-alpine}" python3 -m http.server 8080 > /dev/null
 stand_instance "$exit_name" "$image"
-stand_instance "$name" "$image"
+stand_instance "$name" --dns "$(stand_address "$web")" "$image"
 if [ "${STAND_KEEP:-}" != 1 ]; then
     trap 'stand_down "$name" "$exit_name" "$web"' EXIT
 fi

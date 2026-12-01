@@ -53,7 +53,8 @@ async function checkApi(client) {
     JSON.stringify(closed.route))
   check('closed port fails on every outbound', closed.outbounds.every((item) => item.connect.error))
   const unknown = await lookup(client, { host: 'nowhere.invalid' })
-  check('unknown name: no answer, default route', unknown.problem !== '' && unknown.route.name === 'Everything else', JSON.stringify(unknown.route))
+  check('unknown name: no answer, default route', unknown.problem !== '' && unknown.route.name === 'Everything else',
+    JSON.stringify({ problem: unknown.problem, addresses: unknown.addresses, route: unknown.route }))
   const url = await lookup(client, { host: 'http://web.tools.test:8080/index.html' })
   check('URL gives host and port', url.host === 'web.tools.test' && url.port === 8080 && !url.route.error)
   const literal = await lookup(client, { host: webAddress, port: 8080 })
