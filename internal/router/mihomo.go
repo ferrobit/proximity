@@ -106,6 +106,7 @@ type Mihomo struct {
 	state     State
 	closed    bool
 	session   int
+	reloaded  chan struct{}
 }
 
 const configName = "config.yaml"
@@ -125,7 +126,8 @@ func NewMihomo(binary string, directory string, socket string,
 	if err := os.MkdirAll(directory, 0o700); err != nil {
 		return nil, fmt.Errorf("failed to create directory '%v': %w", directory, err)
 	}
-	result := &Mihomo{binary: binary, directory: directory, socket: socket, output: output}
+	result := &Mihomo{binary: binary, directory: directory, socket: socket, output: output,
+		reloaded: make(chan struct{}, 1)}
 	transport := &http.Transport{DialContext: func(ctx context.Context, _ string,
 		_ string) (net.Conn, error) {
 		dialer := net.Dialer{}
@@ -219,9 +221,11 @@ func (mihomo *Mihomo) Resolve(ctx context.Context, host string) ([]string, error
 	return nil, fmt.Errorf("failed to resolve '%v': address does not exist", host)
 }
 
+// NOTE: The log stream of mihomo may stay silent for a while after PUT /configs, so a reload
+// ends the stream and a new one starts at once instead of after restartDelay.
 func (mihomo *Mihomo) Watch(ctx context.Context, observe func(payload string)) {
 	for ctx.Err() == nil {
-		if err := mihomo.stream(ctx, observe); err != nil {
+		if reloaded, err := mihomo.stream(ctx, observe); err != nil && !reloaded {
 			select {
 			case <-ctx.Done():
 			case <-time.After(restartDelay):
@@ -274,6 +278,10 @@ func (mihomo *Mihomo) apply(data []byte) error {
 	body := map[string]string{"path": path}
 	if err := mihomo.request(http.MethodPut, "/configs?force=true", body, nil); err != nil {
 		return fmt.Errorf("failed to reload router configuration: %w", err)
+	}
+	select {
+	case mihomo.reloaded <- struct{}{}:
+	default:
 	}
 	return nil
 }
@@ -336,21 +344,33 @@ func (mihomo *Mihomo) supervise(command *exec.Cmd, writer *io.PipeWriter, finish
 	}
 }
 
-func (mihomo *Mihomo) stream(ctx context.Context, observe func(payload string)) error {
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://mihomo"+logsPath, nil)
+func (mihomo *Mihomo) stream(ctx context.Context, observe func(payload string)) (bool, error) {
+	streamCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	go func() {
+		select {
+		case <-mihomo.reloaded:
+			cancel()
+		case <-streamCtx.Done():
+		}
+	}()
+	request, err := http.NewRequestWithContext(streamCtx, http.MethodGet, "http://mihomo"+logsPath,
+		nil)
 	if err != nil {
-		return fmt.Errorf("failed to create request '%v': %w", logsPath, err)
+		return false, fmt.Errorf("failed to create request '%v': %w", logsPath, err)
 	}
 	response, err := mihomo.streamer.Do(request)
 	if err != nil {
-		return fmt.Errorf("failed to send request '%v': %w", logsPath, err)
+		return ctx.Err() == nil && streamCtx.Err() != nil,
+			fmt.Errorf("failed to send request '%v': %w", logsPath, err)
 	}
 	defer response.Body.Close()
 	decoder := json.NewDecoder(response.Body)
 	for {
 		event := logEvent{}
 		if err = decoder.Decode(&event); err != nil {
-			return fmt.Errorf("failed to decode response '%v': %w", logsPath, err)
+			return ctx.Err() == nil && streamCtx.Err() != nil,
+				fmt.Errorf("failed to decode response '%v': %w", logsPath, err)
 		}
 		observe(event.Payload)
 	}

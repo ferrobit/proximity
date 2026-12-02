@@ -61,7 +61,8 @@ Terse on purpose. One line per trap. Add a line when something new fails.
 - mihomo answers HTTP `CONNECT` and SOCKS5 CONNECT at once, dials afterwards: the result is
   only in the log line (by source port) or `/connections`. A mihomo exit retries a refused
   dial for ~3 s before it closes (Tools wait 5 s).
-- mihomo `/logs` stream may lag after `PUT /configs`: do not rely on the first line.
+- mihomo `/logs` stream may lag after `PUT /configs`: `Mihomo.Watch` reconnects it after every
+  reload; still do not rely on the first line.
 - Probe a single outbound: listener `proximity-probe` on 127.0.0.1, user `probeN`
   (`router.Describe(...).Probe`), `IN-USER` rule; test it with
   `curl -x http://probeN:<secret>@127.0.0.1:<port>`.

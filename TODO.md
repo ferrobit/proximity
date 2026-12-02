@@ -331,10 +331,13 @@ Found by a review of the whole project (code, tests, build, security), not by a 
     (a timeout longer than 5 s) still looks *accepted*. An HTTP request for ports 80 / 443
     (a real answer) would give a true result there.
 
-- [ ] **Tools: log stream lags after a reload**
+- [x] **Tools: log stream lags after a reload**
   - The first check after a configuration reload often finds its connection only through
     `/connections` (200 ms steps), so its time is rounded. Reconnect the log stream at
     once after `PUT /configs`.
+  - Done: a successful `PUT /configs` ends the `/logs` stream and `Watch` opens a new one at
+    once (not after the 2 s retry delay); `TestApply_Lifecycle` checks the new stream.
+    Still open: measure on a stand how often the first check still needs `/connections`.
 
 - [ ] **Hit history is lost on restart**
   - The chart keeps samples in memory only, like the throughput chart: after a restart of
@@ -512,6 +515,21 @@ document `proximity-openvpn-test-report.md`.
   - TCP `connect` always succeeds at once; a closed port is reported
     after about 2.1 s, an unreachable host after 5 s.
   - `connection timed out` hides `Connection refused` of a TCP server.
+  - Cause found 2026-12-02 in the source of mihomo 1.19.34 and sing-tun 0.4.29, not in
+    Proximity:
+    - the TUN stack (`gvisor`, and the new default `mips` too) completes the TCP handshake
+      with the client first (`TCPForwarder.Forward`: `r.Complete(false)`, then
+      `handler.NewConnection`), so `connect` succeeds before the target is even dialed;
+    - `tunnel.handleTCPConn` dials through `retry`: up to 10 attempts with a back-off of
+      10 ms doubling to 1 s (`component/slowdown`); `shouldStopRetry` stops only on DNS and
+      REJECT errors, so `connection refused` is retried — about 2 s in all, then the client
+      connection is aborted (a reset, the real error stays in the mihomo log);
+    - an unreachable host ends at `C.DefaultTCPTimeout` (5 s).
+  - Proximity cannot change this through the configuration. Options: a patch to mihomo
+    (`syscall.ECONNREFUSED` in `shouldStopRetry`; the image would build mihomo from source
+    instead of `metacubex/mihomo`), or an issue upstream. **Tools → Address check** could
+    show the error of mihomo for the connection in place of the reset (hypothesis: the log
+    line `dial … error: … connection refused` is in the stream that Proximity already reads).
 
 - [x] **Inbound log holds 300 lines**
   - Failed handshakes push real events out quickly.

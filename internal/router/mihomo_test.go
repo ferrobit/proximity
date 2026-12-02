@@ -205,6 +205,10 @@ func TestApply_Lifecycle(t *testing.T) {
 		require.Eventually(t, func() bool {
 			return payloads.text() == "first\nsecond"
 		}, 5*time.Second, 20*time.Millisecond)
+		require.NoError(t, mihomo.Apply(makeDocument(t, socket, "warning", 7893)))
+		require.Eventually(t, func() bool {
+			return payloads.text() == "first\nsecond\nfirst\nsecond"
+		}, restartDelay/2, 20*time.Millisecond)
 		cancel()
 		<-finished
 	}
