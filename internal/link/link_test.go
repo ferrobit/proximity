@@ -18,6 +18,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -146,7 +147,14 @@ func sampleResolve(_ context.Context, host string) ([]string, error) {
 
 func writeScript(t *testing.T, directory string, name string, text string) string {
 	path := filepath.Join(directory, name)
-	require.NoError(t, os.WriteFile(path, []byte(text), 0o700))
+	// NOTE: A child forked while the file is open for writing keeps it open until its exec, and
+	// running the file then fails with ETXTBSY. Fork takes ForkLock for writing. Rename replaces
+	// a script that is running now.
+	syscall.ForkLock.RLock()
+	err := os.WriteFile(path+".new", []byte(text), 0o700)
+	syscall.ForkLock.RUnlock()
+	require.NoError(t, err)
+	require.NoError(t, os.Rename(path+".new", path))
 	return path
 }
 
@@ -1111,7 +1119,7 @@ func TestManager_OpenVPN(t *testing.T) {
 		require.Empty(t, manager.Counters())
 	}
 	{
-		require.NoError(t, os.WriteFile(tools.Ping, []byte("#!/bin/bash\nexit 1\n"), 0o700))
+		writeScript(t, directory, "ping", "#!/bin/bash\nexit 1\n")
 		status := waitState(t, manager, "VPN", StateFailed)
 		require.Contains(t, status.Message, "monitoring failed after 2 attempts")
 		require.Contains(t, status.Message, "failed to ping gateway '10.88.0.1'")
@@ -1160,7 +1168,7 @@ func TestManager_OpenVPN(t *testing.T) {
 			"CN=Evil CA", status.Message)
 	}
 	{
-		require.NoError(t, os.WriteFile(tools.Ping, []byte("#!/bin/bash\nexit 0\n"), 0o700))
+		writeScript(t, directory, "ping", "#!/bin/bash\nexit 0\n")
 		outbound.Verbose = true
 		outbound.OpenVPN = &config.OpenVPNOptions{Config: sampleOpenVPN, Username: "alice",
 			Password: "wonderland", OTPKey: "GEZDGNBVGY3TQOJQ", OTPMode: config.OTPAppend}

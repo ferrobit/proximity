@@ -524,10 +524,23 @@ document `proximity-openvpn-test-report.md`.
     and does the filter see the route of the domain? The stand has no DNS
     server for this yet.
 
-- [ ] **`TestManager_OpenVPN` failed once**
+- [x] **`TestManager_OpenVPN` failed once**
   - Failed once in a full `go test -cover ./...` run on 2026-11-18 (0.98 s),
     passed alone and in four later full runs. The message was not saved;
     watch for it.
+  - Done: 2026-12-02. Likely cause: the test writes stub scripts while other goroutines of
+    the test process fork; the child keeps the new file open for writing until its exec,
+    and running the stub fails with `ETXTBSY` (reproduced apart: 133 of 2000 runs). Also
+    rewriting the `ping` stub while it runs fails the same way. `writeScript` now writes
+    under `syscall.ForkLock` and renames the file into place; the test uses it for `ping`.
+    No failure in 16 full runs of the package, 8 at a time.
+
+- [ ] **Lost reason when the OpenVPN server exits at once**
+  - `openvpnAcceptor.start`: the goroutine with `command.Wait()` sends the exit to
+    `finished` without waiting for the scanner goroutine, so `explain` may read an empty
+    `reason`, and the message becomes `process '...' exited: exit status 1` instead of
+    `Options error: ...`. Seen as a failure of `TestManager_Recovery`
+    (`link_test.go`, "Options error: boom") in 1 of 24 full runs, 12 at a time.
 
 - [x] **Hint for inbounds with the old defaults**
   - Inbounds created earlier keep the network `10.77.<N>.0/24` and the
