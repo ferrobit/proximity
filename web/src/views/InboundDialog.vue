@@ -5,6 +5,13 @@
       <a-tabs v-model:active-key="tab">
         <a-tab-pane key="general" force-render>
           <template #tab><ProfileOutlined /> General</template>
+          <a-alert v-if="outdated.length" type="warning" show-icon style="margin-bottom: 16px" message="This inbound keeps old defaults">
+            <template #description>
+              <div v-if="outdated.includes('network')">VPN network {{ inbound.openvpn.network }} is the same on every Proximity, so two linked instances overlap. A network of this installation is allocated on save; clients reconnect and get new addresses.</div>
+              <div v-if="outdated.includes('mtu')">Tunnel MTU 1500 makes the packets on the wire bigger than 1500 bytes, so they are fragmented. The new default is 1420; export the client configuration again after saving.</div>
+              <a-button size="small" style="margin-top: 8px" @click="useNewDefaults">Use new defaults</a-button>
+            </template>
+          </a-alert>
           <a-row :gutter="16">
             <a-col :span="12">
               <a-form-item label="ID" name="id" :rules="[{ pattern: idPattern, message: 'Letters, digits, space, _ . - (up to 48)' }]"
@@ -312,6 +319,8 @@ const outboundOptions = computed(() => [
   { value: '@host', label: 'Host — host network connection' },
   ...props.outbounds.map((item) => ({ value: item.id, label: item.enabled ? item.id : `${item.id} (disabled)` }))
 ])
+const outdated = computed(() => (props.inbound?.outdated || []).filter((name) => name === 'network'
+  ? form.openvpn?.network === props.inbound.openvpn?.network : form.openvpn?.mtu === 1500))
 const otpLink = computed(() => `otpauth://totp/Proximity:${encodeURIComponent(form.id || saved.value || 'OpenVPN')}?secret=${String(form.openvpn.otp_key).replace(/[\s=-]/g, '')}&issuer=Proximity`)
 
 function defaults(kind) {
@@ -358,6 +367,12 @@ watch(() => props.open, async (opened) => {
     await regenerate('all')
   }
 }, { immediate: true })
+
+function useNewDefaults() {
+  const fields = outdated.value
+  if (fields.includes('network')) form.openvpn.network = ''
+  if (fields.includes('mtu')) form.openvpn.mtu = 1420
+}
 
 function target(kind) {
   return kind === 'tls' ? form.socks5 : form.openvpn

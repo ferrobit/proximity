@@ -1,6 +1,6 @@
 # Project status
 
-Version **1.2.0**. 180 Go tests pass, total statement coverage 94.3% (81.4–99.1% per
+Version **1.2.0**. 184 Go tests pass, total statement coverage 94.3% (81.4–99.1% per
 package). The numbers are written by `make coverage-docs`; per-package coverage is in
 [Development](development.md#tests).
 

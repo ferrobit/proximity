@@ -102,12 +102,14 @@ const defaultDigest = "SHA256"
 const defaultTLSVersion = "1.2"
 const networkTemplate = "10.%v.%v.0/24"
 const networkBase = 77
+const legacyMTU = 1500
 const networkLimit = 255
 const reservedNetwork = "198.18.0.0/15"
 
 var inboundLabels = map[string]string{TypeSocks5: "SOCKS5", TypeOpenVPN: "OpenVPN"}
 var digests = []string{defaultDigest, "SHA384", "SHA512"}
 var tlsVersions = []string{defaultTLSVersion, "1.3"}
+var legacyNetwork = netip.MustParsePrefix("10.77.0.0/16")
 var loginPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.@-]{0,63}$`)
 var secretPattern = regexp.MustCompile(`^[!-~]{1,64}$`)
 var cipherPattern = regexp.MustCompile(`^[A-Za-z0-9-]+(:[A-Za-z0-9-]+)*$`)
@@ -209,6 +211,24 @@ func (config *Config) InboundProblem(inbound Inbound) string {
 		return "anonymous connections are not allowed and enabled users do not exist"
 	}
 	return ""
+}
+
+// NOTE: An OpenVPN inbound made before the defaults changed keeps the network 10.77.<N>.0/24,
+// the same on every instance (two linked instances overlap), and the MTU 1500, which makes
+// the packets of the transport bigger than 1500 bytes. The names of such fields are returned.
+func (config *Config) OutdatedDefaults(inbound Inbound) []string {
+	result, server := []string{}, inbound.OpenVPN
+	if server == nil {
+		return result
+	}
+	if prefix, err := netip.ParsePrefix(server.Network); err == nil && prefix.Bits() == 24 &&
+		legacyNetwork.Contains(prefix.Addr()) && config.networkBase() != networkBase {
+		result = append(result, "network")
+	}
+	if server.MTU == legacyMTU {
+		result = append(result, "mtu")
+	}
+	return result
 }
 
 // NOTE: Default tunnel networks differ between instances, so two of them can be linked

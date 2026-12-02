@@ -5,7 +5,8 @@
 # again to change it. After a reboot Docker starts the container again when it was running
 # (restart: unless-stopped) and Docker Desktop starts when you sign in.
 $ErrorActionPreference = "Stop"
-$saved = @("PROXIMITY_UI_BIND", "PROXIMITY_PROXY_BIND", "PROXIMITY_INBOUND_BIND", "TZ")
+$saved = @("PROXIMITY_UI_BIND", "PROXIMITY_PROXY_BIND", "PROXIMITY_INBOUND_BIND",
+    "PROXIMITY_TLS", "PROXIMITY_TLS_CERT", "PROXIMITY_TLS_KEY", "TZ")
 if (-not $env:PROXIMITY_CONFIG_DIR) {
     $env:PROXIMITY_CONFIG_DIR = Join-Path $env:APPDATA "Proximity"
 }

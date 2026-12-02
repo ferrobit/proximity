@@ -191,13 +191,16 @@ a `.env` file next to the compose file; the script remembers some of them in
 | `PROXIMITY_INBOUND_BIND` | `0.0.0.0` | Bridge mode: host address the inbound ports 7800–7898 (TCP and UDP) are published on |
 | `PROXIMITY_IPTABLES` | `iptables` | Host mode: tool used for forwarding rules, traffic counters of inbounds and the ping filter. Set `iptables-legacy` when the host firewall uses the legacy backend |
 | `PROXIMITY_IP6TABLES` | `PROXIMITY_IPTABLES` with `ip6tables` in place of `iptables` | Host mode: tool used for the IPv6 ping filter |
+| `PROXIMITY_TLS` | — | `on` serves the web UI over HTTPS (`https://<host>:8899`). Without the two variables below a self-signed certificate is made on the first start and kept in `tls/` of the settings folder: the browser warns once |
+| `PROXIMITY_TLS_CERT`, `PROXIMITY_TLS_KEY` | — | Own certificate and private key (PEM, paths inside the container, for example `/config/tls/my.pem`) for `PROXIMITY_TLS=on` |
 | `PROXIMITY_VERSION` | `1.2.0` | Version string compiled into the image |
 | `TZ` | `UTC` | Time zone for logs |
 
 > [!CAUTION]
 > `PROXIMITY_UI_BIND=0.0.0.0` makes the UI reachable from your network. Use a strong
 > administrator password, disable the anonymous dashboard, or bind to `127.0.0.1` if you
-> don't need remote access.
+> don't need remote access. Over a network set `PROXIMITY_TLS=on`: without it the password
+> and the session cookie cross the network unencrypted.
 
 Variables inside the container (already set by the `Dockerfile`; change only for custom
 builds):
@@ -212,7 +215,7 @@ builds):
 | `PROXIMITY_OPENVPN`, `PROXIMITY_AWG_GO`, `PROXIMITY_AWG`, `PROXIMITY_IP`, `PROXIMITY_PING`, `PROXIMITY_OATHTOOL` | tool names | Paths to helper tools |
 
 The binary also accepts flags with the same meaning: `--listen`, `--config`, `--run`,
-`--geodata`, `--mihomo`. `proximity health` is used by the Docker `HEALTHCHECK`.
+`--geodata`, `--mihomo`, `--tls`, `--tls-cert`, `--tls-key`. `proximity health` is used by the Docker `HEALTHCHECK`.
 
 ## Upgrade, stop, remove
 

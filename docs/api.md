@@ -24,7 +24,8 @@ use it for scripting: provisioning outbounds, toggling routes, exporting backups
 ## Authentication
 
 Sign in with `POST /api/login`; the server sets the `proximity_session` cookie (HTTP-only,
-7 days). Send the cookie with later requests.
+7 days; `Secure` when the UI is served over HTTPS, see `PROXIMITY_TLS` in
+[Getting started](getting-started.md)). Send the cookie with later requests.
 
 Failed logins are limited per client address and per user name: after 5 failures both are
 locked for 1 minute, every next failure doubles the lock up to 1 hour, a successful login
@@ -153,7 +154,7 @@ stopped by a user, by the router stop, or not started because `autostart` is off
 
 | Method and path | Level | Description |
 |---|---|---|
-| `GET /api/inbounds` | 1 | `{inbounds, ports: [7800, 7898]}`; every inbound carries `status` (`state`, `message`, `device`, `address`, `clients`) and `traffic`. Level 1 gets passwords and private keys removed (`redacted: true`) |
+| `GET /api/inbounds` | 1 | `{inbounds, ports: [7800, 7898]}`; every inbound carries `status` (`state`, `message`, `device`, `address`, `clients`), `traffic` and `outdated` (old defaults of an OpenVPN inbound: `network` for `10.77.<N>.0/24`, `mtu` for 1500). Level 1 gets passwords and private keys removed (`redacted: true`) |
 | `POST /api/inbounds` | 2 | Add (see below); empty `id` → `SOCKS5 <N>` / `OpenVPN <N>`, `port: 0` → the first free port. Returns the stored inbound with generated keys |
 | `PUT /api/inbounds/{id}` | 2 | Replace; `type` cannot change, `id` may |
 | `DELETE /api/inbounds/{id}` | 2 | Delete |

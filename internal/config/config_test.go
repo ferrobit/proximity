@@ -1177,6 +1177,22 @@ func TestOpen_RoutesMigration(t *testing.T) {
 	}
 }
 
+func TestOutdatedDefaults_Fields(t *testing.T) {
+	config := Default()
+	config.Secret = "c2VjcmV0"
+	old := Inbound{Type: TypeOpenVPN, OpenVPN: &OpenVPNServer{Network: "10.77.3.0/24", MTU: 1500}}
+	require.Equal(t, []string{"network", "mtu"}, config.OutdatedDefaults(old))
+	old.OpenVPN.Network, old.OpenVPN.MTU = "10.77.3.0/25", defaultMTU
+	require.Empty(t, config.OutdatedDefaults(old))
+	old.OpenVPN.Network = "10.78.3.0/24"
+	require.Empty(t, config.OutdatedDefaults(old))
+	old.OpenVPN.Network = "10.77.9.0/24"
+	require.Equal(t, []string{"network"}, config.OutdatedDefaults(old))
+	config.Secret = ""
+	require.Empty(t, config.OutdatedDefaults(old))
+	require.Empty(t, config.OutdatedDefaults(Inbound{Type: TypeSocks5, Socks5: &Socks5Server{}}))
+}
+
 func TestOutbound_Carrier(t *testing.T) {
 	config := makeConfig(t)
 	carriers := map[string]string{}

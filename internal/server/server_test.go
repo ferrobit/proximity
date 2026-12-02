@@ -3,11 +3,13 @@ package server
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
 	"io/fs"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -113,6 +115,51 @@ func failureCounts(guard *loginGuard) map[string]int {
 		result[key] = failure.count
 	}
 	return result
+}
+
+func TestLoadCertificate_Files(t *testing.T) {
+	directory := t.TempDir()
+	{
+		certificate, message, err := loadCertificate(Options{ConfigPath: directory})
+		require.NoError(t, err)
+		require.Nil(t, certificate)
+		require.Empty(t, message)
+	}
+	options := Options{ConfigPath: directory, TLS: true}
+	certificatePath := filepath.Join(directory, tlsFolder, tlsCertificateName)
+	keyPath := filepath.Join(directory, tlsFolder, tlsKeyName)
+	{
+		certificate, message, err := loadCertificate(options)
+		require.NoError(t, err)
+		require.NotNil(t, certificate)
+		require.Equal(t, "created self-signed TLS certificate '"+certificatePath+"'", message)
+		require.FileExists(t, keyPath)
+		certificate, message, err = loadCertificate(options)
+		require.NoError(t, err)
+		require.NotNil(t, certificate)
+		require.Empty(t, message)
+	}
+	{
+		certificate, message, err := loadCertificate(Options{TLS: true,
+			TLSCertificate: certificatePath, TLSKey: keyPath})
+		require.NoError(t, err)
+		require.NotNil(t, certificate)
+		require.Empty(t, message)
+		_, _, err = loadCertificate(Options{TLS: true, TLSCertificate: certificatePath})
+		require.EqualError(t, err, "TLS certificate and key must be given together")
+		_, _, err = loadCertificate(Options{TLS: true, TLSCertificate: keyPath, TLSKey: keyPath})
+		require.ErrorContains(t, err, "failed to load TLS certificate '"+keyPath+"'")
+	}
+	{
+		blocker := filepath.Join(directory, "file")
+		require.NoError(t, os.WriteFile(blocker, []byte("x"), 0o600))
+		_, _, err := loadCertificate(Options{TLS: true, ConfigPath: blocker})
+		require.ErrorContains(t, err, "failed to make TLS certificate: failed to check file")
+		other := t.TempDir()
+		require.NoError(t, os.MkdirAll(filepath.Join(other, tlsFolder, tlsKeyName), 0o700))
+		_, _, err = loadCertificate(Options{TLS: true, ConfigPath: other})
+		require.ErrorContains(t, err, "failed to make TLS certificate: failed to rename file")
+	}
 }
 
 func TestLoginGuard_Lockout(t *testing.T) {
@@ -253,6 +300,52 @@ func TestRun_Shutdown(t *testing.T) {
 		server.options.Listen = "256.0.0.1:99999"
 		require.ErrorContains(t, server.Run(context.Background()), "failed to serve")
 	}
+}
+
+func TestRun_TLS(t *testing.T) {
+	server := makeServer(t)
+	certificate, _, err := loadCertificate(Options{ConfigPath: t.TempDir(), TLS: true})
+	require.NoError(t, err)
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	server.options.Listen, server.tls = listener.Addr().String(), certificate
+	require.NoError(t, listener.Close())
+	ctx, cancel := context.WithCancel(context.Background())
+	finished := make(chan error, 1)
+	go func() {
+		finished <- server.Run(ctx)
+	}()
+	client := http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{
+		TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	base := "https://" + server.options.Listen
+	require.Eventually(t, func() bool {
+		response, err := client.Get(base + "/api/session")
+		if err != nil {
+			return false
+		}
+		response.Body.Close()
+		return response.StatusCode == http.StatusOK
+	}, 10*time.Second, 20*time.Millisecond)
+	{
+		request, err := http.NewRequest(http.MethodPost, base+"/api/login",
+			strings.NewReader(`{"username":"admin","password":"secret123"}`))
+		require.NoError(t, err)
+		request.Header.Set("X-Requested-With", "test")
+		response, err := client.Do(request)
+		require.NoError(t, err)
+		response.Body.Close()
+		require.Equal(t, http.StatusOK, response.StatusCode)
+		require.Len(t, response.Cookies(), 1)
+		require.True(t, response.Cookies()[0].Secure)
+		require.True(t, response.Cookies()[0].HttpOnly)
+	}
+	{
+		_, _, cookie := call(t, server, nil, http.MethodPost, "/api/login",
+			loginRequest{Username: "admin", Password: "secret123"})
+		require.False(t, cookie.Secure)
+	}
+	cancel()
+	require.NoError(t, <-finished)
 }
 
 func TestServer_Access(t *testing.T) {
@@ -707,6 +800,16 @@ func TestServer_Inbounds(t *testing.T) {
 		require.Equal(t, map[string]any{"state": "disabled", "message": "", "since": 0.0,
 			"device": "", "address": "", "clients": []any{}}, first["status"])
 		require.Contains(t, second["openvpn"].(map[string]any)["client_key"], "PRIVATE KEY")
+		require.Equal(t, []any{}, first["outdated"])
+		require.Equal(t, []any{}, second["outdated"])
+		require.NoError(t, server.store.Update(func(config *config.Config) error {
+			config.Inbounds[1].OpenVPN.Network, config.Inbounds[1].OpenVPN.MTU = "10.77.2.0/24", 1500
+			return nil
+		}))
+		code, body, _ = call(t, server, admin, http.MethodGet, "/api/inbounds", nil)
+		require.Equal(t, http.StatusOK, code)
+		require.Equal(t, []any{"network", "mtu"},
+			body["inbounds"].([]any)[1].(map[string]any)["outdated"])
 		code, body, _ = call(t, server, viewer, http.MethodGet, "/api/inbounds", nil)
 		require.Equal(t, http.StatusOK, code)
 		items = body["inbounds"].([]any)

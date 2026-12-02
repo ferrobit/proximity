@@ -19,19 +19,43 @@ func TestCheckHealth_Status(t *testing.T) {
 		writer.WriteHeader(code)
 	}))
 	defer server.Close()
-	require.NoError(t, checkHealth(server.Listener.Addr().String()))
+	require.NoError(t, checkHealth(server.Listener.Addr().String(), false))
 	t.Setenv("PROXIMITY_LISTEN", server.Listener.Addr().String())
 	require.NoError(t, run([]string{"health"}))
 	{
 		code = http.StatusInternalServerError
-		require.EqualError(t, checkHealth(server.Listener.Addr().String()),
+		require.EqualError(t, checkHealth(server.Listener.Addr().String(), false),
 			"unexpected response status (500)")
 	}
 	{
-		require.ErrorContains(t, checkHealth("no-port"), `cannot parse "no-port" as listen address`)
-		require.ErrorContains(t, checkHealth("0.0.0.0:1"), "failed to get session state")
-		require.ErrorContains(t, checkHealth(":1"), "failed to get session state")
-		require.ErrorContains(t, checkHealth("127.0.0.1:1"), "failed to get session state")
+		require.ErrorContains(t, checkHealth("no-port", false),
+			`cannot parse "no-port" as listen address`)
+		require.ErrorContains(t, checkHealth("0.0.0.0:1", false), "failed to get session state")
+		require.ErrorContains(t, checkHealth(":1", false), "failed to get session state")
+		require.ErrorContains(t, checkHealth("127.0.0.1:1", false), "failed to get session state")
+	}
+}
+
+func TestCheckHealth_TLS(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(writer http.ResponseWriter,
+		request *http.Request) {
+		require.Equal(t, "/api/session", request.URL.Path)
+	}))
+	defer server.Close()
+	require.NoError(t, checkHealth(server.Listener.Addr().String(), true))
+	require.ErrorContains(t, checkHealth(server.Listener.Addr().String(), false),
+		"unexpected response status (400)")
+	t.Setenv("PROXIMITY_LISTEN", server.Listener.Addr().String())
+	t.Setenv("PROXIMITY_TLS", "on")
+	require.NoError(t, run([]string{"health"}))
+}
+
+func TestEnabled_Values(t *testing.T) {
+	for _, value := range []string{"1", "on", "TRUE", " yes "} {
+		require.True(t, enabled(value), value)
+	}
+	for _, value := range []string{"", "0", "off", "false", "no"} {
+		require.False(t, enabled(value), value)
 	}
 }
 

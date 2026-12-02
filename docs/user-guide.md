@@ -383,6 +383,12 @@ the bottom, **Copy** copies the whole log, **Download** saves it as
 `outbound-<ID>-<date>-<time>.log` (`inbound-…` for inbounds, time in UTC), **Clear** deletes
 all its lines, also from `logs/`, after a confirmation (Administrator and Operator).
 
+The log of an OpenVPN inbound keeps repeated failed packets short: a client with an old
+configuration (a wrong `tls-crypt` key) or a scanner fails every few seconds, so only the first
+failure of an address is written, with a hint, and the next ones are summed up once a minute
+(*N more failed packets from …*). Most `peer info` lines of a handshake are left out too. With
+*Verbose* every line is written.
+
 By default **Start** and **Restart** empty the log too, so it shows only the new start; switch
 this off in [Settings](#miscellaneous) to keep the history. Automatic reconnections, the restart
 of the router and changed settings never clear a log.
@@ -536,6 +542,13 @@ The OpenVPN inbound dialog has the tabs **General**, **Server**, **Clients**, **
 | Clients | *Route all client traffic through the VPN*, *Clients can reach each other*, *Additional routes* (one IPv4 network per line, up to 64; addresses and masks are highlighted, an invalid line is underlined in red and blocks saving), *DNS servers* (empty: the Proximity resolver `198.18.0.2`, which answers with placeholder addresses so that domain routes work for VPN clients; a client that asks another server gets a real answer. Another Proximity that uses this inbound as its tunnel resolves the names of its settings through the tunnel: give real servers here, or it reports *only placeholder (fake-IP) addresses*) |
 | Security | *Data ciphers*, *HMAC digest*, *Minimum TLS version*, *Renegotiation*, *Keepalive*, *Require one-time code (TOTP)* with the *TOTP key* |
 | Keys and certificates | CA certificate and key, server certificate and key, client certificate and key, TLS-crypt key. The fields highlight the `BEGIN` / `END` lines; the body of private and static keys is red |
+
+An inbound made by an older version may keep the old defaults: the network `10.77.<N>.0/24`
+(the same on every installation, so two linked instances overlap) and the MTU 1500 (the
+packets on the wire grow over 1500 bytes and are fragmented). The **General** tab then shows
+*This inbound keeps old defaults*; **Use new defaults** clears *VPN network* (a network of
+this installation is allocated on save, clients reconnect with new addresses) and sets the
+MTU to 1420. After an MTU change export the client configuration again.
 
 Keys, certificates, the TLS-crypt key and the TOTP key are generated automatically when
 the dialog opens. Every field can be edited (paste your own PEM text) or regenerated with

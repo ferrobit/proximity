@@ -9,7 +9,7 @@
 # was running (restart: unless-stopped) and Docker itself starts at boot.
 set -euo pipefail
 saved=(PROXIMITY_NETWORK PROXIMITY_UI_BIND PROXIMITY_PROXY_BIND PROXIMITY_INBOUND_BIND
-    PROXIMITY_IPTABLES TZ)
+    PROXIMITY_IPTABLES PROXIMITY_TLS PROXIMITY_TLS_CERT PROXIMITY_TLS_KEY TZ)
 case "$(uname -s)" in
     Darwin) system=macos; folder="$HOME/Library/Application Support/Proximity" ;;
     MINGW* | MSYS* | CYGWIN*) system=windows; folder="${APPDATA:-$HOME/AppData/Roaming}/Proximity" ;;

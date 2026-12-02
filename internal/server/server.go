@@ -3,6 +3,7 @@ package server
 import (
 	"cmp"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -26,18 +27,21 @@ import (
 )
 
 type Options struct {
-	Version      string
-	Listen       string
-	ConfigPath   string
-	RunPath      string
-	GeodataPath  string
-	Executable   string
-	MihomoBinary string
-	HostNetwork  bool
-	ProxyBind    string
-	Tools        link.Tools
-	Clock        *clock.Clock
-	Logf         func(format string, arguments ...any)
+	Version        string
+	Listen         string
+	TLS            bool
+	TLSCertificate string
+	TLSKey         string
+	ConfigPath     string
+	RunPath        string
+	GeodataPath    string
+	Executable     string
+	MihomoBinary   string
+	HostNetwork    bool
+	ProxyBind      string
+	Tools          link.Tools
+	Clock          *clock.Clock
+	Logf           func(format string, arguments ...any)
 }
 
 type Server struct {
@@ -68,6 +72,7 @@ type Server struct {
 	mux       *http.ServeMux
 	traced    map[string]tracedConnection
 	guard     *loginGuard
+	tls       *tls.Certificate
 }
 
 type tracedConnection struct {
@@ -136,6 +141,12 @@ func internalNew(options Options) (*Server, error) {
 			options.Logf("configuration problem: %v '%v': %v", item.Kind, item.ID, item.Reason)
 		}
 	}
+	certificate, message, err := loadCertificate(options)
+	if err != nil {
+		return nil, err
+	} else if message != "" {
+		options.Logf("%v", message)
+	}
 	if message, err := auth.Bootstrap(store); err != nil {
 		return nil, err
 	} else if message != "" {
@@ -145,7 +156,7 @@ func internalNew(options Options) (*Server, error) {
 		started: time.Now(), warnings: []string{}, mux: http.NewServeMux(),
 		traced: map[string]tracedConnection{}, clock: options.Clock,
 		probe: probeState{waiters: map[int]chan string{}}, dnsHosts: map[string][]string{},
-		guard: makeLoginGuard(time.Now)}
+		guard: makeLoginGuard(time.Now), tls: certificate}
 	if server.probe.port, server.probe.secret, err = makeProbe(); err != nil {
 		return nil, err
 	}
@@ -242,7 +253,13 @@ func (server *Server) Run(ctx context.Context) error {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	go func() {
-		failures <- listener.ListenAndServe()
+		if server.tls == nil {
+			failures <- listener.ListenAndServe()
+		} else {
+			listener.TLSConfig = &tls.Config{Certificates: []tls.Certificate{*server.tls},
+				MinVersion: tls.VersionTLS12}
+			failures <- listener.ListenAndServeTLS("", "")
+		}
 	}()
 	go func() {
 		server.loop(ctx)

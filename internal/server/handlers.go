@@ -33,6 +33,7 @@ type inboundView struct {
 	Status   link.InboundStatus `json:"status"`
 	Traffic  router.Traffic     `json:"traffic"`
 	Redacted bool               `json:"redacted"`
+	Outdated []string           `json:"outdated"`
 }
 
 type generateRequest struct {
@@ -289,7 +290,7 @@ func (server *Server) setup(request *http.Request, _ session) (any, error) {
 		return nil, err
 	}
 	server.options.Logf("created administrator '%v'", body.Username)
-	return server.authorize(body.Username)
+	return server.authorize(request, body.Username)
 }
 
 func (server *Server) login(request *http.Request, _ session) (any, error) {
@@ -314,10 +315,10 @@ func (server *Server) login(request *http.Request, _ session) (any, error) {
 		return nil, fail(http.StatusUnauthorized, "invalid user name or password")
 	}
 	server.guard.succeed(keys)
-	return server.authorize(body.Username)
+	return server.authorize(request, body.Username)
 }
 
-func (server *Server) authorize(name string) (any, error) {
+func (server *Server) authorize(request *http.Request, name string) (any, error) {
 	snapshot := server.store.Snapshot()
 	user, found := snapshot.FindUser(name)
 	if !found {
@@ -329,12 +330,12 @@ func (server *Server) authorize(name string) (any, error) {
 		return nil, err
 	}
 	return &http.Cookie{Name: cookieName, Value: token, Path: "/", Expires: expires,
-		HttpOnly: true, SameSite: http.SameSiteStrictMode}, nil
+		HttpOnly: true, Secure: request.TLS != nil, SameSite: http.SameSiteStrictMode}, nil
 }
 
-func (server *Server) logout(_ *http.Request, _ session) (any, error) {
+func (server *Server) logout(request *http.Request, _ session) (any, error) {
 	return &http.Cookie{Name: cookieName, Value: "", Path: "/", MaxAge: -1, HttpOnly: true,
-		SameSite: http.SameSiteStrictMode}, nil
+		Secure: request.TLS != nil, SameSite: http.SameSiteStrictMode}, nil
 }
 
 func (server *Server) changePassword(request *http.Request, current session) (any, error) {
@@ -661,7 +662,7 @@ func (server *Server) getInbounds(_ *http.Request, current session) (any, error)
 	for _, inbound := range snapshot.Inbounds {
 		view := inboundView{Inbound: inbound, Traffic: traffic[inbound.ID],
 			Redacted: current.level < 2, Status: link.InboundStatus{State: link.StateDisabled,
-				Clients: []link.InboundClient{}}}
+				Clients: []link.InboundClient{}}, Outdated: snapshot.OutdatedDefaults(inbound)}
 		if status, found := states[inbound.ID]; found {
 			view.Status = status
 		}

@@ -288,11 +288,15 @@ Found by a review of the whole project (code, tests, build, security), not by a 
     A locked login answers `429` before the password is checked; the lock is in the server
     log. Behind a reverse proxy all clients share its address.
 
-- [ ] **Web UI only over plain HTTP**
+- [x] **Web UI only over plain HTTP**
   - Port 8899 has no TLS (encrypted connection); the session cookie has no `Secure` flag, the
     password and the cookie cross the LAN in clear text. Add an optional TLS mode with a
     self-signed certificate (the SOCKS5 inbound already generates one) and `Secure` cookies
     in that mode.
+  - Done: `PROXIMITY_TLS=on` (flag `-tls`) serves the UI over HTTPS with a self-signed
+    certificate made once in `/config/tls/`, or with `PROXIMITY_TLS_CERT` /
+    `PROXIMITY_TLS_KEY`; cookies get `Secure` on HTTPS requests; `proximity health` follows
+    the mode. Compose files and `scripts/proximity.*` pass and remember the variables.
 
 - [x] **Verbose logs write the file line by line**
   - `logBook.add` opens, writes and closes the file for every line: 3.1 µs per line
@@ -491,19 +495,34 @@ document `proximity-openvpn-test-report.md`.
     passed alone and in four later full runs. The message was not saved;
     watch for it.
 
-- [ ] **Hint for inbounds with the old defaults**
+- [x] **Hint for inbounds with the old defaults**
   - Inbounds created earlier keep the network `10.77.<N>.0/24` and the
     MTU 1500. Show a hint in the inbound dialog, or offer to switch.
   - Measure the fragmentation on the wire (`tcpdump` on the stand
     `pair`) with 1420 and with 1500 and write the numbers down.
+  - Done 2026-12-02: `GET /api/inbounds` gives `outdated` (`network` for a `/24` in
+    `10.77.0.0/16` on an installation whose own base is not 77, `mtu` for 1500,
+    `Config.OutdatedDefaults`); the **General** tab of the dialog shows *This inbound keeps
+    old defaults* with **Use new defaults** (empty network, allocated on save, and MTU 1420).
+    Checked in the browser: after saving `10.128.1.0/24`, 1420, no hint. Tests
+    `TestOutdatedDefaults_Fields`, `TestServer_Inbounds`.
+  - Left: the `tcpdump` measurement on the stand `pair` (needs Docker).
 
 - [ ] **Slow or misleading connection errors through the router**
   - TCP `connect` always succeeds at once; a closed port is reported
     after about 2.1 s, an unreachable host after 5 s.
   - `connection timed out` hides `Connection refused` of a TCP server.
 
-- [ ] **Inbound log holds 300 lines**
+- [x] **Inbound log holds 300 lines**
   - Failed handshakes push real events out quickly.
+  - Done 2026-12-02: a client with an old configuration (wrong `tls-crypt` key) or a scanner
+    writes two lines every 3 s (checked with OpenVPN 2.6.19: `tls-crypt unwrap error: …` and
+    `TLS Error: tls-crypt unwrapping failed from [AF_INET]<address>:<port>`), 300 lines in
+    7.5 minutes. Now the first failure of an address is logged with a hint, the next ones are
+    counted for a minute and summed up (`N more failed packets from <address> since <time>`);
+    `peer info` lines except `IV_VER` and `IV_PLAT` (11 of 23 lines of a handshake) are left
+    out. A verbose inbound logs everything. The size itself is
+    **Settings → Log lines** (10–100000). Test `TestNoiseFilter_Pass`.
 
 - [ ] **Not covered yet**
   - Repeat the three tests in host mode (transparent capture).
