@@ -113,7 +113,7 @@ Operator imports a file, Settings stay unchanged.
 | File | Contents |
 |---|---|
 | `proximity.json` | users, outbounds, inbounds, fallbacks, routes, settings |
-| `state.json` | traffic counters, route hit counters and the list of unreachable destinations |
+| `state.json` | traffic counters, route hit counters, the last hour of the charts and the list of unreachable destinations |
 | `router.json` | router state (running or stopped) for *Start the router when the container starts* |
 | `services.json` | state of tunnels and inbounds (running, stopped, failed) kept across restarts |
 | `logs/` | logs of outbounds and inbounds, kept across restarts (written once a second) |

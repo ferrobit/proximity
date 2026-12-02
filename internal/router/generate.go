@@ -3,6 +3,7 @@ package router
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/netip"
 	"slices"
@@ -13,6 +14,8 @@ import (
 	"proximity/internal/link"
 	"proximity/internal/rules"
 )
+
+type NetworksFunc func(code string) ([]netip.Prefix, error)
 
 type proxyGroup struct {
 	Name     string   `json:"name"`
@@ -193,10 +196,12 @@ func Used(snapshot config.Config) map[string]bool {
 }
 
 // NOTE: An echo request has no domain, port or transport, so only IP rules decide by its
-// address; a rule that may match an address but cannot be checked here (GEOIP, IP-ASN, a
-// source or a process) with a target that is not direct closes the list with a drop. A
-// tunnel target (OpenVPN, AmneziaWG) carries ping in the routing table of its outbound.
-func Ping(snapshot config.Config, links map[string]link.Status) []link.PingRule {
+// address; GEOIP is checked by the networks of the country. A rule that may match an address
+// but cannot be checked here (IP-ASN, a source, a process, GEOIP without the database) with a
+// target that is not direct closes the list with a drop. A tunnel target (OpenVPN, AmneziaWG)
+// carries ping in the routing table of its outbound.
+func Ping(snapshot config.Config, links map[string]link.Status,
+	networksFunc NetworksFunc) []link.PingRule {
 	state := &buildState{config: snapshot, links: links, variants: map[string][]rules.Variant{},
 		active: map[string]bool{config.TargetDirect: true, config.TargetReject: true}}
 	state.buildProxies()
@@ -215,7 +220,16 @@ func Ping(snapshot config.Config, links map[string]link.Status) []link.PingRule 
 					result = append(result, link.PingRule{Prefix: prefix.Masked(), Allow: allow,
 						Table: table})
 				}
-			case rules.GeoIP, rules.IPASN, rules.SourceIPCIDR, rules.ProcessName, rules.ProcessPath:
+			case rules.GeoIP:
+				if rule.Port != 0 {
+					continue
+				} else if networks, err := lookupNetworks(networksFunc, rule.Value); err == nil {
+					result = append(result, link.PingRule{Allow: allow, Table: table,
+						Set: "GEOIP," + rule.Value, Networks: networks})
+				} else if !allow {
+					return append(result, link.PingRule{})
+				}
+			case rules.IPASN, rules.SourceIPCIDR, rules.ProcessName, rules.ProcessPath:
 				if !allow && rule.Port == 0 {
 					return append(result, link.PingRule{})
 				}
@@ -227,6 +241,13 @@ func Ping(snapshot config.Config, links map[string]link.Status) []link.PingRule 
 		target = config.TargetDirect
 	}
 	return append(result, link.PingRule{Allow: state.direct(target), Table: state.table(target)})
+}
+
+func lookupNetworks(networksFunc NetworksFunc, code string) ([]netip.Prefix, error) {
+	if networksFunc == nil {
+		return nil, errors.New("GeoIP database is not available")
+	}
+	return networksFunc(code)
 }
 
 func build(snapshot config.Config, links map[string]link.Status, options Options) *buildState {

@@ -1,6 +1,7 @@
 package router
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -269,6 +270,44 @@ func TestRename_Traffic(t *testing.T) {
 	require.Equal(t, int64(70), traffic["Tunnel"].Upload)
 	require.Equal(t, int64(90), traffic["Tunnel"].Download)
 	require.Equal(t, 1, traffic["Tunnel"].Connections)
+}
+
+func TestSave_History(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	tracker, now := NewTracker(path), time.Now()
+	tracker.SetCollected(makeCollected())
+	tracker.bucket["A"], tracker.struck["route"] = [2]int64{50, 100}, 3
+	tracker.sample(now.Add(-2*time.Hour), 5)
+	tracker.sample(now.Add(-historySave), 5)
+	require.NoError(t, tracker.Save())
+	require.FileExists(t, path)
+	{
+		reloaded := NewTracker(path)
+		history := reloaded.History(0)
+		require.Len(t, history, 1)
+		require.Equal(t, now.Add(-historySave).Unix(), history[0].Time)
+		require.Equal(t, history[0].Time, reloaded.stored)
+	}
+	tracker.sample(now.Add(-time.Second), 5)
+	require.NoError(t, tracker.Save())
+	require.Len(t, NewTracker(path).History(0), 1)
+	tracker.sample(now, 5)
+	require.NoError(t, tracker.Save())
+	require.Len(t, NewTracker(path).History(0), 3)
+	{
+		for index := range maxHistory {
+			tracker.sample(now.Add(time.Duration(index-maxHistory)*time.Second), 5)
+		}
+		tracker.sample(now.Add(historySave), 5)
+		require.NoError(t, tracker.Save())
+		history := NewTracker(path).History(0)
+		require.Len(t, history, maxHistory)
+		require.Equal(t, now.Add(historySave).Unix(), history[len(history)-1].Time)
+	}
+	{
+		require.NoError(t, os.WriteFile(path, []byte(`{"history":[{"time":1}]}`), 0o600))
+		require.Empty(t, NewTracker(path).History(0))
+	}
 }
 
 func TestSave_Reload(t *testing.T) {

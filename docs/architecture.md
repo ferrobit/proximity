@@ -195,9 +195,14 @@ Consequences:
   Keep ping of the host on its routes** (on by default) the chain `PROXIMITY-PING` of
   `iptables` / `ip6tables`, jumped to from `OUTPUT` for marked echo requests, lets them out
   only to addresses whose route is DIRECT or a HOST outbound. It repeats the IP routes in
-  their order (`-d <network> -j RETURN` or `-j DROP`) and ends with the default target; a
-  GEOIP, IP-ASN, source or process route with a target that is not direct ends it with
-  `DROP`, because such a route cannot be checked by address;
+  their order (`-d <network> -j RETURN` or `-j DROP`) and ends with the default target. A
+  GEOIP route is checked by the networks of its country: they are read from the GeoIP
+  database of mihomo (`geoip.metadb`; `LAN` needs no database) into an `ipset`
+  `proximity-ping4-<N>` / `proximity-ping6-<N>` (`hash:net`, one `ipset restore`) and
+  matched with `-m set --match-set`. An IP-ASN, source or process route, or a GEOIP route
+  without the database or `ipset`, with a target that is not direct ends the chain with
+  `DROP`, because such a route cannot be checked by address. A GEOIP route to a tunnel is
+  not routed into the tunnel (an `ip rule` cannot match a set): its ping is dropped;
 - ping of an IP route (or of the default target) with an OpenVPN or AmneziaWG outbound does
   not enter the TUN at all: `ip rule` priority 5165, `ipproto icmp to <network> lookup
   <table of the outbound>`, in the order of the routes (earlier routes to other targets
@@ -495,7 +500,8 @@ base32 TOTP key.
   previous count per rule and adds the difference; a new session of mihomo (reload or
   start, `Mihomo.Rules`) or a smaller count starts from zero again, so a reload neither
   loses nor repeats hits. Totals are stored in `state.json`, the 5 s samples of the history
-  carry the matches of their step.
+  carry the matches of their step and are stored there too (the last hour, written at most
+  once a minute when nothing else changed).
 - Inbound traffic is read every 2 s. OpenVPN: `rx_bytes` / `tx_bytes` of the server device.
   SOCKS5: byte counters of two `iptables` chains (`PROXIMITY-STAT-IN` from `INPUT` by
   destination port, `PROXIMITY-STAT-OUT` from `OUTPUT` by source port), because short
@@ -540,7 +546,7 @@ All persistent data lives in the settings folder mounted as `/config`:
 | `proximity.json` | on every change (atomic replace) | users, outbounds, inbounds, fallbacks, routes, settings, token secret |
 | `proximity.invalid-<time>.json` | at a start with a damaged `proximity.json` | the file as it was; the valid part is written back to `proximity.json` |
 | `proximity.problems.json` | with the copy above; removed by `DELETE /api/problems` | what was dropped and why (`GET /api/problems`) |
-| `state.json` | every 30 s and on shutdown | traffic totals of outbounds and inbounds, unreachable routes, route hit counters |
+| `state.json` | every 30 s and on shutdown | traffic totals of outbounds and inbounds, unreachable routes, route hit counters, the last hour of chart samples (throughput and hits; at most once a minute) |
 | `router.json` | on start, stop and restart of the router, and at startup | requested router state (`running`) |
 | `services.json` | on every service state change | state of tunnels and inbounds: `running`, `stopped`, `failed` with message |
 | `logs/<outbound\|inbound>-<N>.log` | buffered: once a second, at 256 waiting lines and on shutdown (trimmed to *Lines to keep*: 300 by default, 3000 for a verbose service) | logs of outbounds (by slot) and inbounds (by port) |

@@ -186,12 +186,15 @@ routes** (on by default) lets a ping out directly only to addresses whose route 
 default target is **DIRECT** or a **HOST** outbound, sends it through the tunnel for an
 OpenVPN or AmneziaWG outbound (the tunnel must be up), and other addresses (proxies,
 fallbacks, REJECT) do not answer. Check such an address with TCP (`curl`) instead, or
-switch the option off: then every ping leaves directly, past the routes. A route that
-cannot be checked by address (GEOIP, IP-ASN, a source or a process) with a target that is
-not direct stops ping to every address that no earlier route allows.
+switch the option off: then every ping leaves directly, past the routes. A GEOIP route is
+checked by the networks of its country (an `ipset`); a GEOIP route to a tunnel drops its
+ping. A route that cannot be checked by address (IP-ASN, a source or a process, or GEOIP
+when the GeoIP database or `ipset` is missing) with a target that is not direct stops ping
+to every address that no earlier route allows.
 
 ```bash
 sudo iptables -S PROXIMITY-PING           # RETURN: ping may go out directly, DROP: it may not
+sudo ipset list -t | grep -A6 proximity-ping   # networks of the GEOIP routes
 ip rule show | grep -E '^516[56]'         # ping into tunnels: lookup <table of the outbound>
 sudo iptables -t nat -S POSTROUTING | grep 198.18   # source of ping into tunnels
 ```
@@ -284,10 +287,12 @@ Log lines are written to `logs/*.log` once a second (at once when 256 lines wait
 shutdown), so a file read from the disk may miss the last second; the log window of the
 UI is always current. **Clear** empties both.
 
-## The throughput chart is empty after a restart
+## The charts have a gap after a restart
 
-By design: the chart history (1 hour, 5-second samples) is kept only in memory. Totals in
-the *Traffic* column are saved every 30 seconds and survive restarts.
+By design: the chart history (1 hour, 5-second samples of throughput and route hits) is
+saved to `state.json` at most once a minute, so up to the last minute before a stop is
+missing and the time Proximity was down is a gap. Totals in the *Traffic* column are saved
+every 30 seconds and survive restarts.
 
 ## Replies from a tunnel are dropped (`rp_filter`)
 

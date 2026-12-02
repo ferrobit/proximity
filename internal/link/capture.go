@@ -2,15 +2,20 @@ package link
 
 import (
 	"fmt"
+	"hash/fnv"
 	"net"
 	"net/netip"
+	"slices"
 	"strconv"
+	"strings"
 )
 
 type PingRule struct {
-	Prefix netip.Prefix
-	Allow  bool
-	Table  int
+	Prefix   netip.Prefix
+	Allow    bool
+	Table    int
+	Set      string
+	Networks []netip.Prefix
 }
 
 type captureState struct {
@@ -49,6 +54,8 @@ const maxPingRules = 4096
 const dnsUDP = "17"
 const dnsTCP = "6"
 const pingChain = "PROXIMITY-PING"
+const pingSetPrefix = "proximity-ping"
+const pingSetSize = 65536
 const dnsChain = "PROXIMITY-DNS"
 
 var pingFamilies = []pingFamily{{false, "icmp", "--icmp-type", "1", "-4", captureSource,
@@ -149,7 +156,7 @@ func (capture *captureState) remove(tools Tools) {
 // rule of the default target has its own priority: the kernel takes a rule without "to"
 // for a copy of a rule with the same table and "to".
 func (capture *captureState) filter(tools Tools, ping []PingRule, ipv6 bool) {
-	signature := fmt.Sprint(ping != nil, ipv6, ping)
+	signature := pingSignature(ping, ipv6)
 	if signature == capture.ping {
 		return
 	}
@@ -170,17 +177,23 @@ func (capture *captureState) filter(tools Tools, ping []PingRule, ipv6 bool) {
 		} else if _, err := tools.firewallOf(binary, "-N", pingChain); err != nil {
 			continue
 		}
-		for _, rule := range ping {
+		for index, rule := range ping {
 			arguments, verdict := []string{"-A", pingChain}, "DROP"
 			if !family.owns(rule) {
 				continue
-			} else if rule.Prefix.IsValid() {
-				arguments = append(arguments, "-d", rule.Prefix.String())
-			}
-			if rule.Allow {
+			} else if rule.Allow {
 				verdict = "RETURN"
 			}
-			_, _ = tools.firewallOf(binary, append(arguments, "-j", verdict)...)
+			match, err := family.destination(tools, index, rule)
+			if err != nil && rule.Allow {
+				continue
+			}
+			_, _ = tools.firewallOf(binary, append(append(arguments, match...), "-j", verdict)...)
+			if err != nil {
+				// NOTE: Without the set the addresses of the rule cannot be checked, so every
+				// later address is dropped.
+				break
+			}
 		}
 		_, _ = tools.firewallOf(binary, append([]string{"-I", "OUTPUT", "1"}, family.jump()...)...)
 		if last < 0 {
@@ -207,6 +220,13 @@ func (capture *captureState) removePing(tools Tools) {
 		}
 		_, _ = tools.firewallOf(binary, "-F", pingChain)
 		_, _ = tools.firewallOf(binary, "-X", pingChain)
+		if output, err := tools.ipset("", "list", "-n"); err == nil {
+			for _, name := range strings.Fields(output) {
+				if strings.HasPrefix(name, pingSetPrefix+family.ip[1:]+"-") {
+					_, _ = tools.ipset("", "destroy", name)
+				}
+			}
+		}
 		for _, device := range tunnelDevices {
 			for range 4 {
 				if _, err := tools.firewallOf(binary, append([]string{"-D", "POSTROUTING"},
@@ -273,9 +293,33 @@ func (family pingFamily) owns(rule PingRule) bool {
 	return !rule.Prefix.IsValid() || rule.Prefix.Addr().Is6() == family.six
 }
 
+// NOTE: A country has thousands of networks, so they go into one ipset with one restore.
+func (family pingFamily) destination(tools Tools, index int, rule PingRule) ([]string, error) {
+	if rule.Prefix.IsValid() {
+		return []string{"-d", rule.Prefix.String()}, nil
+	} else if rule.Set == "" {
+		return []string{}, nil
+	}
+	name, kind, lines := pingSetPrefix+family.ip[1:]+"-"+strconv.Itoa(index), "inet", []string{}
+	if family.six {
+		kind = "inet6"
+	}
+	for _, network := range rule.Networks {
+		if network.Addr().Is6() == family.six {
+			lines = append(lines, "add "+name+" "+network.String())
+		}
+	}
+	lines = append([]string{fmt.Sprintf("create %v hash:net family %v maxelem %v", name, kind,
+		max(pingSetSize, len(lines)))}, lines...)
+	if _, err := tools.ipset(strings.Join(lines, "\n")+"\n", "restore", "-exist"); err != nil {
+		return nil, fmt.Errorf("failed to create set '%v' of '%v': %w", name, rule.Set, err)
+	}
+	return []string{"-m", "set", "--match-set", name, "dst"}, nil
+}
+
 func (family pingFamily) route(tools Tools, rule PingRule) {
 	table, priority, rest := strconv.Itoa(CaptureMark), pingPriority, []string{}
-	if !family.owns(rule) {
+	if !family.owns(rule) || rule.Set != "" {
 		return
 	} else if rule.Table != 0 {
 		table = strconv.Itoa(rule.Table)
@@ -288,4 +332,27 @@ func (family pingFamily) route(tools Tools, rule PingRule) {
 	}
 	_, _ = tools.ip(append(append([]string{family.ip, "rule", "add", "priority", priority,
 		"ipproto", family.number}, rest...), "lookup", table)...)
+}
+
+func (rule PingRule) Matches(address netip.Addr) bool {
+	if rule.Set != "" {
+		return slices.ContainsFunc(rule.Networks, func(network netip.Prefix) bool {
+			return network.Contains(address)
+		})
+	}
+	return !rule.Prefix.IsValid() || rule.Prefix.Contains(address)
+}
+
+func pingSignature(ping []PingRule, ipv6 bool) string {
+	result := fmt.Sprint(ping != nil, ipv6)
+	for _, rule := range ping {
+		hash := fnv.New64a()
+		for _, network := range rule.Networks {
+			data, _ := network.MarshalBinary()
+			_, _ = hash.Write(data)
+		}
+		result += fmt.Sprintf(" %v/%v/%v/%v/%x", rule.Prefix, rule.Allow, rule.Table, rule.Set,
+			hash.Sum64())
+	}
+	return result
 }

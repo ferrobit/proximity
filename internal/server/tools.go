@@ -217,16 +217,16 @@ func milliseconds(duration time.Duration) float64 {
 
 // NOTE: The way an echo request of a client takes while the host is captured: the first
 // ping rule of the routes that covers the address (see router.Ping).
-func systemPing(snapshot config.Config, links map[string]link.Status,
-	address netip.Addr) (string, bool) {
-	for _, rule := range router.Ping(snapshot, links) {
-		if rule.Prefix.IsValid() && !rule.Prefix.Contains(address) {
+func systemPing(snapshot config.Config, links map[string]link.Status, address netip.Addr,
+	networksFunc router.NetworksFunc) (string, bool) {
+	for _, rule := range router.Ping(snapshot, links, networksFunc) {
+		if !rule.Matches(address) {
 			continue
 		} else if rule.Allow {
 			return config.TargetDirect, false
 		}
 		for _, outbound := range snapshot.Outbounds {
-			if link.Table(outbound.Slot) == rule.Table && rule.Table != 0 {
+			if link.Table(outbound.Slot) == rule.Table && rule.Table != 0 && rule.Set == "" {
 				return outbound.ID, false
 			}
 		}
@@ -773,7 +773,7 @@ func (server *Server) pingAll(ctx context.Context, body toolRequest,
 	snapshot, links := server.store.Snapshot(), server.manager.Status()
 	result := pingResult{Host: body.Host, Address: address.String(), Port: body.Port,
 		Count: body.Count, Capture: server.options.HostNetwork && snapshot.Settings.Capture}
-	result.System, result.Blocked = systemPing(snapshot, links, address)
+	result.System, result.Blocked = systemPing(snapshot, links, address, server.geoip.Networks)
 	if _, err := netip.ParseAddr(body.Host); err != nil {
 		// NOTE: The DNS of the capture answers every name with fake-IP, and mihomo answers an
 		// echo request to fake-IP itself at once, past the rules and the target.

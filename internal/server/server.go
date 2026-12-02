@@ -22,6 +22,7 @@ import (
 	"proximity/internal/auth"
 	"proximity/internal/clock"
 	"proximity/internal/config"
+	"proximity/internal/geoip"
 	"proximity/internal/link"
 	"proximity/internal/router"
 )
@@ -51,6 +52,7 @@ type Server struct {
 	clock     *clock.Clock
 	mihomo    *router.Mihomo
 	tracker   *router.Tracker
+	geoip     *geoip.Database
 	dirty     chan struct{}
 	started   time.Time
 	instance  string
@@ -110,6 +112,7 @@ const sessionLifetime = 7 * 24 * time.Hour
 const maxBodySize = 4 << 20
 const pollInterval = 500 * time.Millisecond
 const nameTimeout = 5 * time.Second
+const geoipFile = "geoip.metadb"
 const nameInterval = 5 * time.Minute
 const measureInterval = 2 * time.Second
 const saveInterval = 30 * time.Second
@@ -119,7 +122,7 @@ const controlPoll = 50 * time.Millisecond
 const routerStateName = "router.json"
 const instanceHeader = "X-Proximity-Instance"
 
-var geodataFiles = []string{"geoip.metadb", "geosite.dat", "geoip.dat"}
+var geodataFiles = []string{geoipFile, "geosite.dat", "geoip.dat"}
 
 func New(options Options) (*Server, error) {
 	result, err := internalNew(options)
@@ -169,6 +172,7 @@ func internalNew(options Options) (*Server, error) {
 	server.instance = strconv.FormatInt(server.started.UnixNano(), 36)
 	home := filepath.Join(options.ConfigPath, "mihomo")
 	server.tracker = router.NewTracker(filepath.Join(options.ConfigPath, "state.json"))
+	server.geoip = geoip.NewDatabase(filepath.Join(home, geoipFile))
 	if server.manager, err = link.NewManager(link.Options{Directory: options.RunPath,
 		StateDir: options.ConfigPath, Executable: options.Executable, Tools: options.Tools,
 		HostNetwork: options.HostNetwork, Changed: server.notify, Clock: server.clock,
@@ -535,7 +539,7 @@ func (server *Server) capture() {
 	snapshot := server.store.Snapshot()
 	settings, ping := snapshot.Settings, []link.PingRule(nil)
 	if settings.PingFilter {
-		ping = router.Ping(snapshot, server.manager.Status())
+		ping = router.Ping(snapshot, server.manager.Status(), server.geoip.Networks)
 	}
 	captured := server.manager.Capture(settings.Capture && server.active(), settings.IPv6, ping)
 	server.mutex.Lock()

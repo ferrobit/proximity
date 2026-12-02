@@ -466,14 +466,25 @@ func TestSystemPing_Rules(t *testing.T) {
 		{Key: "a", Directive: "IP-CIDR", Target: "Tunnel", Enabled: true, Params: []string{"10.8.0.0/16"}},
 		{Key: "b", Directive: "IP-CIDR", Target: "Proxy", Enabled: true, Params: []string{"10.9.0.0/16"}}}
 	links := map[string]link.Status{"Tunnel": {State: link.StateUp}, "Proxy": {State: link.StateUp}}
-	via, blocked := systemPing(snapshot, links, netip.MustParseAddr("10.8.1.1"))
+	via, blocked := systemPing(snapshot, links, netip.MustParseAddr("10.8.1.1"), nil)
 	require.Equal(t, "Tunnel", via)
 	require.False(t, blocked)
-	via, blocked = systemPing(snapshot, links, netip.MustParseAddr("10.9.1.1"))
+	via, blocked = systemPing(snapshot, links, netip.MustParseAddr("10.9.1.1"), nil)
 	require.Equal(t, "", via)
 	require.True(t, blocked)
-	via, _ = systemPing(snapshot, links, netip.MustParseAddr("192.0.2.1"))
+	via, _ = systemPing(snapshot, links, netip.MustParseAddr("192.0.2.1"), nil)
 	require.Equal(t, config.TargetDirect, via)
+	snapshot.Routes = append(snapshot.Routes, config.Route{Key: "c", Directive: "GEOIP",
+		Target: "Tunnel", Enabled: true, Params: []string{"RU"}})
+	networksFunc := func(_ string) ([]netip.Prefix, error) {
+		return []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")}, nil
+	}
+	via, blocked = systemPing(snapshot, links, netip.MustParseAddr("192.0.2.1"), networksFunc)
+	require.Equal(t, "", via)
+	require.True(t, blocked)
+	via, blocked = systemPing(snapshot, links, netip.MustParseAddr("198.51.100.1"), networksFunc)
+	require.Equal(t, config.TargetDirect, via)
+	require.False(t, blocked)
 	require.Equal(t, "last line", lastOutputLine("first\n\nlast line\n"))
 	require.Equal(t, "", lastOutputLine("\n"))
 	require.Equal(t, []string{"A", "B"}, parseChain("A[B]"))

@@ -54,6 +54,7 @@ type trackerState struct {
 	Refused  []Refused          `json:"refused"`
 	Inbounds map[string]Traffic `json:"inbounds,omitempty"`
 	Hits     map[string]Hit     `json:"hits,omitempty"`
+	History  []Sample           `json:"history,omitempty"`
 }
 
 type Tracker struct {
@@ -82,12 +83,14 @@ type Tracker struct {
 	matched   []int64
 	session   int
 	struck    map[string]int64
+	stored    int64
 }
 
 const defaultRefused = 100
 const defaultLifetime = 24 * time.Hour
 const maxHistory = 720
 const HistoryStep = 5 * time.Second
+const historySave = time.Minute
 const totalKey = ""
 const unknownOwner = "?"
 const usingMarker = " using "
@@ -124,6 +127,16 @@ func NewTracker(path string) *Tracker {
 			result.refused[item.key()] = &item
 		}
 		maps.Copy(result.hits, state.Hits)
+		oldest := time.Now().Add(-maxHistory * HistoryStep).Unix()
+		for _, sample := range state.History {
+			if sample.Time > oldest {
+				result.history = append(result.history, sample)
+			}
+		}
+		if count := len(result.history); count != 0 {
+			result.history = result.history[max(count-maxHistory, 0):]
+			result.stored = result.history[len(result.history)-1].Time
+		}
 	}
 	return result
 }
@@ -499,14 +512,21 @@ func (tracker *Tracker) Clear() {
 	tracker.refused, tracker.dirty = map[string]*Refused{}, true
 }
 
+// NOTE: The samples of the charts change every HistoryStep: alone they are written once in
+// historySave, so an idle router does not rewrite the state on every save.
 func (tracker *Tracker) Save() error {
 	tracker.mutex.Lock()
 	defer tracker.mutex.Unlock()
-	if tracker.prune(time.Now()); !tracker.dirty {
+	newest := int64(0)
+	if count := len(tracker.history); count != 0 {
+		newest = tracker.history[count-1].Time
+	}
+	due := newest-tracker.stored >= int64(historySave.Seconds())
+	if tracker.prune(time.Now()); !tracker.dirty && !due {
 		return nil
 	}
 	state := trackerState{Traffic: tracker.traffic, Refused: []Refused{},
-		Inbounds: tracker.inbounds, Hits: tracker.hits}
+		Inbounds: tracker.inbounds, Hits: tracker.hits, History: tracker.history}
 	for _, item := range tracker.refused {
 		state.Refused = append(state.Refused, *item)
 	}
@@ -518,7 +538,7 @@ func (tracker *Tracker) Save() error {
 	} else if err = config.WriteFile(tracker.path, data); err != nil {
 		return err
 	}
-	tracker.dirty = false
+	tracker.dirty, tracker.stored = false, newest
 	return nil
 }
 

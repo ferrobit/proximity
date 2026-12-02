@@ -5,6 +5,7 @@ go 1.27.0
 toolchain go1.27.4
 
 require (
+	github.com/oschwald/maxminddb-golang v1.12.0
 	github.com/stretchr/testify v1.11.1
 	golang.org/x/net v0.63.0
 )

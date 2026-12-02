@@ -191,6 +191,7 @@ a `.env` file next to the compose file; the script remembers some of them in
 | `PROXIMITY_INBOUND_BIND` | `0.0.0.0` | Bridge mode: host address the inbound ports 7800–7898 (TCP and UDP) are published on |
 | `PROXIMITY_IPTABLES` | `iptables` | Host mode: tool used for forwarding rules, traffic counters of inbounds and the ping filter. Set `iptables-legacy` when the host firewall uses the legacy backend |
 | `PROXIMITY_IP6TABLES` | `PROXIMITY_IPTABLES` with `ip6tables` in place of `iptables` | Host mode: tool used for the IPv6 ping filter |
+| `PROXIMITY_IPSET` | `ipset` | Host mode: tool that keeps the networks of GEOIP routes for the ping filter |
 | `PROXIMITY_TLS` | — | `on` serves the web UI over HTTPS (`https://<host>:8899`). Without the two variables below a self-signed certificate is made on the first start and kept in `tls/` of the settings folder: the browser warns once |
 | `PROXIMITY_TLS_CERT`, `PROXIMITY_TLS_KEY` | — | Own certificate and private key (PEM, paths inside the container, for example `/config/tls/my.pem`) for `PROXIMITY_TLS=on` |
 | `PROXIMITY_VERSION` | `1.2.0` | Version string compiled into the image |

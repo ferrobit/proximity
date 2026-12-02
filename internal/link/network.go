@@ -29,6 +29,7 @@ type Tools struct {
 	Oathtool   string
 	Iptables   string
 	Ip6tables  string
+	Ipset      string
 	Forwarding string
 	Faketime   string
 	ResolvConf []string
@@ -67,6 +68,7 @@ func DefaultTools() Tools {
 		Iptables: lookup("PROXIMITY_IPTABLES", "iptables"),
 		Ip6tables: lookup("PROXIMITY_IP6TABLES",
 			strings.Replace(lookup("PROXIMITY_IPTABLES", "iptables"), "iptables", "ip6tables", 1)),
+		Ipset:      lookup("PROXIMITY_IPSET", "ipset"),
 		Forwarding: lookup("PROXIMITY_FORWARDING", forwardingPath),
 		Faketime:   lookup("PROXIMITY_FAKETIME", findFaketime()),
 		ResolvConf: []string{lookup("PROXIMITY_RESOLV_CONF", resolvConfPath), resolvedConfPath}}
@@ -245,6 +247,20 @@ func (tools Tools) run(ctx context.Context, name string, arguments ...string) (s
 	text := strings.TrimSpace(string(output))
 	if err != nil {
 		return text, fmt.Errorf("failed to run '%v %v' (%v): %w", name,
+			strings.Join(arguments, " "), text, err)
+	}
+	return text, nil
+}
+
+func (tools Tools) ipset(input string, arguments ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	command := exec.CommandContext(ctx, tools.Ipset, arguments...)
+	command.Stdin = strings.NewReader(input)
+	output, err := command.CombinedOutput()
+	text := strings.TrimSpace(string(output))
+	if err != nil {
+		return text, fmt.Errorf("failed to run '%v %v' (%v): %w", tools.Ipset,
 			strings.Join(arguments, " "), text, err)
 	}
 	return text, nil

@@ -351,10 +351,14 @@ Found by a review of the whole project (code, tests, build, security), not by a 
     once (not after the 2 s retry delay); `TestApply_Lifecycle` checks the new stream.
     Still open: measure on a stand how often the first check still needs `/connections`.
 
-- [ ] **Hit history is lost on restart**
+- [x] **Hit history is lost on restart**
   - The chart keeps samples in memory only, like the throughput chart: after a restart of
     Proximity it starts empty while the totals stay. Store the last hour of samples in
     `state.json` (both charts).
+  - Done 2026-12-02: `state.json` has `history` (the samples of both charts, the last
+    hour); new samples alone are written at most once a minute (`historySave`), so an idle
+    router does not rewrite the file every 30 s, and up to a minute may be lost on a stop.
+    Test `TestSave_History`.
 
 - [ ] **Hits of rule sets and of one rule shared by routes**
   - A route that expands to many rules is summed correctly, but when two routes produce
@@ -529,11 +533,27 @@ document `proximity-openvpn-test-report.md`.
   - Left: ping of a fallback whose members are tunnels is dropped (the
     member in use is chosen by mihomo).
 
-- [ ] **Ping filter: GEOIP and IP-ASN routes**
+- [x] **Ping filter: GEOIP and IP-ASN routes**
   - A GEOIP, IP-ASN, source or process route with a target that is not
     direct ends the filter with DROP: such a route cannot be checked by
     address, so ping of every later address is dropped. An `ipset` built
     from the GeoIP database would check GEOIP exactly.
+  - Done: 2026-12-02 for GEOIP. New package `internal/geoip` reads the networks of a country
+    from `geoip.metadb` of mihomo (cached until the file changes; `LAN` without the
+    database). The filter puts them into an `ipset` (`hash:net`, one `ipset restore`) and
+    matches `-m set --match-set ... dst` in the order of the routes; a GEOIP route to
+    DIRECT now lets its ping out. Checked in a network namespace with the real `iptables`
+    and `ipset`: counters RETURN / DROP / default as expected; the real database gives RU
+    25 429 networks, US 270 870 (137 309 IPv4 load in 0.3 s). The image gets `ipset`.
+  - Left: IP-ASN (no ASN database is bundled), source and process routes still end the
+    filter with DROP.
+
+- [ ] **Ping of a GEOIP route to a tunnel goes nowhere**
+  - An `ip rule` cannot match an `ipset`, so ping of a GEOIP route to an OpenVPN or
+    AmneziaWG outbound is dropped instead of going through the tunnel. Idea: in `mangle
+    OUTPUT` mark unmarked echo requests to the set with the table of the outbound (the
+    rule 5100 `fwmark <table>` exists), with `-d <network> -j RETURN` for earlier IP
+    routes to keep their order.
 
 - [x] **Ping of a name with fake-IP**
   - Not checked: `ping <name>` when the host resolves through the DNS of

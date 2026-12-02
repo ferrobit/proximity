@@ -1362,6 +1362,57 @@ func TestManager_Capture(t *testing.T) {
 			"[fdfe:dcba:9876::2]:53\n")
 	}
 	{
+		tools.Ipset = writeScript(t, directory, "ipset", "#!/bin/bash\n"+
+			"{ echo \"$*\"; cat; } >> \"$(dirname \"$0\")/ipset.log\"\n"+
+			"if [ \"$1\" = list ]; then printf 'proximity-ping4-1\\nother\\n'; fi\n")
+		manager.options.Tools = tools
+		ping := []PingRule{{Set: "GEOIP,RU", Allow: true, Networks: []netip.Prefix{
+			netip.MustParsePrefix("192.0.2.0/24"), netip.MustParsePrefix("2001:db8::/32")}},
+			{Set: "GEOIP,CN", Table: 51007,
+				Networks: []netip.Prefix{netip.MustParsePrefix("198.51.100.0/24")}},
+			{Table: 51008}}
+		require.True(t, manager.Capture(true, true, ping))
+		require.True(t, manager.Capture(true, true, ping))
+		data, err := os.ReadFile(filepath.Join(directory, "ipset.log"))
+		require.NoError(t, err)
+		require.Equal(t, 1, strings.Count(string(data), "create proximity-ping4-0 "))
+		require.Contains(t, string(data), "restore -exist\ncreate proximity-ping4-0 hash:net "+
+			"family inet maxelem 65536\nadd proximity-ping4-0 192.0.2.0/24\n")
+		require.Contains(t, string(data), "restore -exist\ncreate proximity-ping4-1 hash:net "+
+			"family inet maxelem 65536\nadd proximity-ping4-1 198.51.100.0/24\n")
+		require.Contains(t, string(data), "restore -exist\ncreate proximity-ping6-0 hash:net "+
+			"family inet6 maxelem 65536\nadd proximity-ping6-0 2001:db8::/32\n")
+		firewall, err := os.ReadFile(filepath.Join(directory, "iptables.log"))
+		require.NoError(t, err)
+		require.Contains(t, string(firewall), "-w 5 -A PROXIMITY-PING -m set --match-set "+
+			"proximity-ping4-0 dst -j RETURN\n-w 5 -A PROXIMITY-PING -m set --match-set "+
+			"proximity-ping4-1 dst -j DROP\n-w 5 -A PROXIMITY-PING -j DROP\n")
+		calls, err := os.ReadFile(filepath.Join(directory, "ip.log"))
+		require.NoError(t, err)
+		require.Contains(t, string(calls), "-4 rule add priority 5166 ipproto 1 lookup 51008\n")
+		require.NotContains(t, string(calls), "lookup 51007\n-4 rule add priority 5166")
+		require.True(t, manager.Capture(true, true, nil))
+		data, err = os.ReadFile(filepath.Join(directory, "ipset.log"))
+		require.NoError(t, err)
+		require.Contains(t, string(data), "list -n\ndestroy proximity-ping4-1\n")
+		require.NotContains(t, string(data), "destroy other")
+	}
+	{
+		tools.Ipset = filepath.Join(directory, "missing")
+		manager.options.Tools = tools
+		ping := []PingRule{{Set: "GEOIP,RU", Allow: true,
+			Networks: []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")}},
+			{Set: "GEOIP,CN", Networks: []netip.Prefix{netip.MustParsePrefix("198.51.100.0/24")}},
+			{Prefix: netip.MustParsePrefix("203.0.113.0/24"), Allow: true}, {Allow: true}}
+		require.True(t, manager.Capture(true, false, ping))
+		firewall, err := os.ReadFile(filepath.Join(directory, "iptables.log"))
+		require.NoError(t, err)
+		require.Contains(t, string(firewall), "-w 5 -N PROXIMITY-PING\n"+
+			"-w 5 -A PROXIMITY-PING -j DROP\n-w 5 -I OUTPUT 1 -m mark --mark 51000 -p icmp "+
+			"--icmp-type echo-request -j PROXIMITY-PING\n")
+		require.True(t, manager.Capture(true, false, nil))
+	}
+	{
 		outbound := config.Outbound{ID: "VPN", Type: config.TypeOpenVPN, Enabled: true, Slot: 7,
 			OpenVPN: &config.OpenVPNOptions{Config: sampleOpenVPN, Username: "alice",
 				Password: "wonderland", OTPKey: "GEZDGNBVGY3TQOJQ", OTPMode: config.OTPChallenge},
