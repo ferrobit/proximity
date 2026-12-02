@@ -426,6 +426,9 @@ as *Other*. Hover a bar for its numbers, click a legend entry to hide it. The co
 from mihomo itself (every rule counts its matches) and are read every 2 seconds; they
 survive reloads of the router and restarts of Proximity, the chart keeps the last hour
 (also over a restart, see [Troubleshooting](troubleshooting.md#the-charts-have-a-gap-after-a-restart)). **Reset** sets all counters to zero.
+mihomo stops at the first matching rule: a route whose every rule an earlier route already
+has gets *never* in the **Hits** column, the tooltip names that earlier route. When only some
+rules are shared, their matches count for the earlier route.
 
 A route row is tinted by the state of its target: red when the target outbound is down or
 failed, the fallback has no alive outbound, or the target does not exist; blue while the
@@ -741,7 +744,7 @@ Operator's import keeps the current settings.
 | Bind address | `*` = all addresses. In host mode `PROXIMITY_PROXY_BIND` overrides it |
 | Router log level | mihomo log level: `silent`, `error`, `warning`, `info`, `debug` |
 | Route all outgoing connections of the host through Proximity | Transparent capture. Available only in host network mode (Linux, `docker-compose.yml`) |
-| Keep ping of the host on its routes | On by default. Ping cannot pass a proxy: with this option a ping goes out directly only to addresses whose route (or the default target) is **DIRECT** or a **HOST** outbound, goes through the tunnel when the route is an OpenVPN or AmneziaWG outbound, and other addresses (proxies, fallbacks, REJECT) do not answer. A GEOIP route is checked by the networks of its country from the GeoIP database; a GEOIP route to a tunnel does not answer. Off: every ping of the host leaves directly, past the routes |
+| Keep ping of the host on its routes | On by default. Ping cannot pass a proxy: with this option a ping goes out directly only to addresses whose route (or the default target) is **DIRECT** or a **HOST** outbound, goes through the tunnel when the route is an OpenVPN or AmneziaWG outbound, and other addresses (proxies, fallbacks, REJECT) do not answer. A GEOIP route is checked by the networks of its country from the GeoIP database, also when it goes to a tunnel. Off: every ping of the host leaves directly, past the routes |
 | IPv6 | Enable when the host has IPv6; otherwise IPv6 traffic bypasses the routes |
 | Default DNS servers | For the domains that no outbound with its own [DNS servers](#dns) takes: routes to `DIRECT` and to outbounds without servers, and everything else unless the default target has its own servers. The same forms as on the DNS tab. Empty: the resolver of the system (`/etc/resolv.conf` of the container); while the host is captured, the real servers of the host ([The resolver of the host](dns.md#the-resolver-of-the-host)) |
 | Send the queries through | **Host** — directly (default); **Router** — the routes decide by the address of the server; an outbound or a fallback — through it |

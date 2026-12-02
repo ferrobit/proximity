@@ -1,7 +1,9 @@
 import { createApp } from 'vue'
-import Antd from 'ant-design-vue'
 import 'ant-design-vue/dist/reset.css'
 import App from './App.vue'
+import { components } from './antd.js'
 import './style.css'
 
-createApp(App).use(Antd).mount('#app')
+const app = createApp(App)
+for (const component of components) app.use(component)
+app.mount('#app')

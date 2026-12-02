@@ -480,8 +480,8 @@ func TestSystemPing_Rules(t *testing.T) {
 		return []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")}, nil
 	}
 	via, blocked = systemPing(snapshot, links, netip.MustParseAddr("192.0.2.1"), networksFunc)
-	require.Equal(t, "", via)
-	require.True(t, blocked)
+	require.Equal(t, "Tunnel", via)
+	require.False(t, blocked)
 	via, blocked = systemPing(snapshot, links, netip.MustParseAddr("198.51.100.1"), networksFunc)
 	require.Equal(t, config.TargetDirect, via)
 	require.False(t, blocked)

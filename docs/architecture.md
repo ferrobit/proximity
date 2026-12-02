@@ -54,7 +54,7 @@ flowchart TB
 | `internal/auth` | Password hashing (PBKDF2-SHA256, 600 000 iterations), signed session tokens, bootstrap admin |
 | `internal/wgconf` | Parsing WireGuard/AmneziaWG configuration, Amnezia `vpn://` import |
 | `internal/clock` | SNTP client, host clock check, Proximity's own time (offset) |
-| `web` | Vue 3 single-page app, built by Vite and embedded with `go:embed` |
+| `web` | Vue 3 single-page app, built by Vite and embedded with `go:embed`; every asset has a gzip twin (`name.gz`) that the server sends to browsers accepting gzip |
 
 The only third-party Go dependency is `testify`, used in tests. The binary is built with
 `CGO_ENABLED=0`.
@@ -201,8 +201,12 @@ Consequences:
   `proximity-ping4-<N>` / `proximity-ping6-<N>` (`hash:net`, one `ipset restore`) and
   matched with `-m set --match-set`. An IP-ASN, source or process route, or a GEOIP route
   without the database or `ipset`, with a target that is not direct ends the chain with
-  `DROP`, because such a route cannot be checked by address. A GEOIP route to a tunnel is
-  not routed into the tunnel (an `ip rule` cannot match a set): its ping is dropped;
+  `DROP`, because such a route cannot be checked by address. A GEOIP route to a tunnel
+  cannot be an `ip rule` (it cannot match a set): the chain `PROXIMITY-PING-MARK` of `mangle
+  OUTPUT` repeats the routes up to it (`-j RETURN` for earlier ones), gives an unmarked
+  echo request to the set the mark of the table of the outbound, and the kernel routes it
+  again by the rule `fwmark <table>` (priority 5100); `PROXIMITY-PING-NAT` in `nat
+  POSTROUTING` masquerades it, because its source belongs to another device;
 - ping of an IP route (or of the default target) with an OpenVPN or AmneziaWG outbound does
   not enter the TUN at all: `ip rule` priority 5165, `ipproto icmp to <network> lookup
   <table of the outbound>`, in the order of the routes (earlier routes to other targets
@@ -499,7 +503,10 @@ base32 TOTP key.
   `inbound:<id>`), so the counts of all rules of one route are summed. The tracker keeps the
   previous count per rule and adds the difference; a new session of mihomo (reload or
   start, `Mihomo.Rules`) or a smaller count starts from zero again, so a reload neither
-  loses nor repeats hits. Totals are stored in `state.json`, the 5 s samples of the history
+  loses nor repeats hits. A rule list that does not fit the origins (another configuration
+  for a moment) is skipped and its counts are added on the next poll of the same session.
+  The generator also notes a route whose every condition an earlier route has
+  (`Layout.Shadowed`): mihomo never reaches its rules. Totals are stored in `state.json`, the 5 s samples of the history
   carry the matches of their step and are stored there too (the last hour, written at most
   once a minute when nothing else changed).
 - Inbound traffic is read every 2 s. OpenVPN: `rx_bytes` / `tx_bytes` of the server device.

@@ -57,6 +57,9 @@
           <a-tooltip v-if="hits[record.key]" :title="`Last hit ${new Date(hits[record.key].last * 1000).toLocaleString()}`">
             <b class="hits">{{ hits[record.key].count.toLocaleString('en-US') }}</b><div class="muted">{{ ago(hits[record.key].last) }}</div>
           </a-tooltip>
+          <a-tooltip v-else-if="shadowed[record.key]" :title="`Never hit: ${routeName(shadowed[record.key])} above has the same rules and takes their matches first`">
+            <span class="muted">never</span>
+          </a-tooltip>
           <span v-else class="muted">0</span>
         </template>
         <template v-else-if="column.key === 'actions'">
@@ -129,6 +132,7 @@ const configVisible = ref(false)
 const configText = ref('')
 const configFile = ref('mihomo-config')
 const hits = ref({})
+const shadowed = ref({})
 const tick = ref(0)
 const history = useHistory(() => tick.value)
 
@@ -144,6 +148,10 @@ function ago(time) {
   if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`
   if (seconds < 86400) return `${Math.floor(seconds / 3600)} h ago`
   return `${Math.floor(seconds / 86400)} d ago`
+}
+
+function routeName(key) {
+  return origins.value.find((item) => item.key === key)?.name || 'A route'
 }
 
 function targetColor(target) {
@@ -163,6 +171,7 @@ async function load() {
     failure.value = data.failure
     defaultTarget.value = data.default_target
     hits.value = data.hits || {}
+    shadowed.value = data.shadowed || {}
     targets.value = await api.get('/api/targets', true)
   } catch (error) {
     message.error(error.message)
@@ -209,7 +218,9 @@ let timer = null
 async function refreshTargets() {
   try {
     targets.value = await api.get('/api/targets', true)
-    hits.value = (await api.get('/api/routes', true)).hits || {}
+    const data = await api.get('/api/routes', true)
+    hits.value = data.hits || {}
+    shadowed.value = data.shadowed || {}
     tick.value++
   } catch (error) {
     clearInterval(timer)

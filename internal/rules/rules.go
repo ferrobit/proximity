@@ -21,6 +21,11 @@ type Variant struct {
 	Target string
 }
 
+type Key struct {
+	Condition string
+	Port      int
+}
+
 type Item struct {
 	Key       string
 	Label     string
@@ -282,6 +287,25 @@ func (rule Rule) Lines(target string, variants []Variant) []string {
 		result = append(result, rule.line(variant.Port, variant.Target))
 	}
 	return append(result, rule.line(0, target))
+}
+
+// NOTE: Keys name the conditions of Lines in the same order, a condition with its port (0: any
+// port): an earlier rule with the same condition takes all matches of a later one.
+func (rule Rule) Keys(variants []Variant) []Key {
+	condition := rule.Directive + "," + rule.Value
+	if rule.NoResolve {
+		condition += noResolveSuffix
+	}
+	if rule.Port != 0 {
+		return []Key{{Condition: condition, Port: rule.Port}}
+	} else if rule.Directive == TargetPort {
+		return []Key{{Condition: condition}}
+	}
+	result := []Key{}
+	for _, variant := range variants {
+		result = append(result, Key{Condition: condition, Port: variant.Port})
+	}
+	return append(result, Key{Condition: condition})
 }
 
 func (rule Rule) line(port int, target string) string {

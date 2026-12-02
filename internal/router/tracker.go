@@ -416,6 +416,9 @@ func (tracker *Tracker) Observe(line string) {
 
 // NOTE: mihomo counts hits per rule since its last reload or start (session). Origins map the
 // rule index to its route; a counter below the previous one means mihomo started counting again.
+// NOTE: The counts of mihomo grow within a session: a rule list that does not fit the origins
+// (the layout of another configuration for a moment) is skipped and the counts of its rules
+// are added on the next poll that fits, a new session starts from zero.
 func (tracker *Tracker) UpdateHits(session int, origins []string, rules []Rule) {
 	tracker.mutex.Lock()
 	defer tracker.mutex.Unlock()
@@ -423,7 +426,6 @@ func (tracker *Tracker) UpdateHits(session int, origins []string, rules []Rule) 
 		tracker.matched, tracker.session = nil, session
 	}
 	if len(rules) != len(origins) {
-		tracker.matched = nil
 		return
 	}
 	matched := make([]int64, len(rules))

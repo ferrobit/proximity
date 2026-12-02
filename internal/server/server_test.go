@@ -719,6 +719,16 @@ func TestServer_Hits(t *testing.T) {
 	code, body, _ = call(t, server, admin, http.MethodGet, "/api/routes", nil)
 	require.Equal(t, http.StatusOK, code)
 	require.Equal(t, map[string]any{}, body["hits"])
+	require.Equal(t, map[string]any{}, body["shadowed"])
+	code, body, _ = call(t, server, admin, http.MethodPost, "/api/routes", config.Route{
+		Directive: "DOMAIN", Target: config.TargetDirect, Enabled: true,
+		Params: []string{"two.test"}})
+	require.Equal(t, http.StatusOK, code, body)
+	server.synchronize()
+	code, body, _ = call(t, server, viewer, http.MethodGet, "/api/routes", nil)
+	require.Equal(t, http.StatusOK, code)
+	routes = server.store.Snapshot().Routes
+	require.Equal(t, map[string]any{routes[1].Key: routes[0].Key}, body["shadowed"])
 }
 
 func TestServer_RefreshNames(t *testing.T) {
@@ -1865,5 +1875,49 @@ func TestStatic_Files(t *testing.T) {
 		require.Contains(t, recorder.Body.String(), "web UI is not built")
 		_, err := fs.Stat(web.Dist, "dist")
 		require.NoError(t, err)
+	}
+}
+
+func TestStatic_Gzip(t *testing.T) {
+	server := makeServer(t)
+	handler := server.static(fstest.MapFS{"dist/index.html": {Data: []byte(`<div id="app"></div>`)},
+		"dist/assets/index-1.js":    {Data: []byte("console.log(1)")},
+		"dist/assets/index-1.js.gz": {Data: []byte("packed")},
+		"dist/assets/index-1.css":   {Data: []byte("body{}")}})
+	serve := func(path, encoding string) *httptest.ResponseRecorder {
+		recorder, request := httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, path, nil)
+		request.Header.Set("Accept-Encoding", encoding)
+		handler.ServeHTTP(recorder, request)
+		return recorder
+	}
+	for _, encoding := range []string{"gzip, deflate, br", "br;q=1.0, gzip;q=0.8", "GZIP ,gzip"} {
+		recorder := serve("/assets/index-1.js", encoding)
+		require.Equal(t, http.StatusOK, recorder.Code)
+		require.Equal(t, "gzip", recorder.Header().Get("Content-Encoding"))
+		require.Equal(t, "Accept-Encoding", recorder.Header().Get("Vary"))
+		require.Equal(t, "text/javascript; charset=utf-8", recorder.Header().Get("Content-Type"))
+		require.Equal(t, "public, max-age=31536000, immutable",
+			recorder.Header().Get("Cache-Control"))
+		require.Equal(t, "packed", recorder.Body.String())
+	}
+	for _, encoding := range []string{"", "br", "gzip;q=0", "gzip; q=0.0", "gzip;q=bad", "*"} {
+		recorder := serve("/assets/index-1.js", encoding)
+		require.Equal(t, http.StatusOK, recorder.Code)
+		require.Empty(t, recorder.Header().Get("Content-Encoding"))
+		require.Equal(t, "Accept-Encoding", recorder.Header().Get("Vary"))
+		require.Equal(t, "console.log(1)", recorder.Body.String())
+	}
+	{
+		recorder := serve("/assets/index-1.css", "gzip")
+		require.Equal(t, http.StatusOK, recorder.Code)
+		require.Empty(t, recorder.Header().Get("Content-Encoding"))
+		require.Empty(t, recorder.Header().Get("Vary"))
+		require.Equal(t, "body{}", recorder.Body.String())
+	}
+	{
+		recorder := serve("/", "gzip")
+		require.Equal(t, http.StatusOK, recorder.Code)
+		require.Empty(t, recorder.Header().Get("Content-Encoding"))
+		require.Contains(t, recorder.Body.String(), "<div id=\"app\">")
 	}
 }

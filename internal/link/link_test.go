@@ -1387,11 +1387,27 @@ func TestManager_Capture(t *testing.T) {
 		require.Contains(t, string(firewall), "-w 5 -A PROXIMITY-PING -m set --match-set "+
 			"proximity-ping4-0 dst -j RETURN\n-w 5 -A PROXIMITY-PING -m set --match-set "+
 			"proximity-ping4-1 dst -j DROP\n-w 5 -A PROXIMITY-PING -j DROP\n")
+		require.Contains(t, string(firewall), "-w 5 -t mangle -N PROXIMITY-PING-MARK\n"+
+			"-w 5 -t mangle -A PROXIMITY-PING-MARK -m set --match-set proximity-ping4-0 dst -j "+
+			"RETURN\n-w 5 -t mangle -A PROXIMITY-PING-MARK -m set --match-set proximity-ping4-1 "+
+			"dst -j MARK --set-mark 51007\n-w 5 -t mangle -A PROXIMITY-PING-MARK -m set "+
+			"--match-set proximity-ping4-1 dst -j RETURN\n-w 5 -t mangle -I OUTPUT 1 -m mark "+
+			"--mark 0 -p icmp --icmp-type echo-request -j PROXIMITY-PING-MARK\n"+
+			"-w 5 -t nat -N PROXIMITY-PING-NAT\n-w 5 -t nat -A PROXIMITY-PING-NAT -m mark "+
+			"--mark 51007 -p icmp -j MASQUERADE\n-w 5 -t nat -A POSTROUTING -j "+
+			"PROXIMITY-PING-NAT\n")
 		calls, err := os.ReadFile(filepath.Join(directory, "ip.log"))
 		require.NoError(t, err)
 		require.Contains(t, string(calls), "-4 rule add priority 5166 ipproto 1 lookup 51008\n")
 		require.NotContains(t, string(calls), "lookup 51007\n-4 rule add priority 5166")
 		require.True(t, manager.Capture(true, true, nil))
+		firewall, err = os.ReadFile(filepath.Join(directory, "iptables.log"))
+		require.NoError(t, err)
+		require.Contains(t, string(firewall), "-w 5 -t mangle -D OUTPUT -m mark --mark 0 -p icmp "+
+			"--icmp-type echo-request -j PROXIMITY-PING-MARK\n-w 5 -t mangle -F "+
+			"PROXIMITY-PING-MARK\n-w 5 -t mangle -X PROXIMITY-PING-MARK\n-w 5 -t nat -D "+
+			"POSTROUTING -j PROXIMITY-PING-NAT\n-w 5 -t nat -F PROXIMITY-PING-NAT\n"+
+			"-w 5 -t nat -X PROXIMITY-PING-NAT\n")
 		data, err = os.ReadFile(filepath.Join(directory, "ipset.log"))
 		require.NoError(t, err)
 		require.Contains(t, string(data), "list -n\ndestroy proximity-ping4-1\n")

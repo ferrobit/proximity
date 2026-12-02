@@ -66,6 +66,25 @@ func makeSnapshot(t *testing.T) config.Config {
 	return result
 }
 
+func TestDescribe_Shadowed(t *testing.T) {
+	snapshot := makeSnapshot(t)
+	keys := []string{}
+	for _, route := range []config.Route{
+		{Directive: "DOMAIN", Target: "HTTP 1", Enabled: true, Params: []string{"wiki.test"}},
+		{Directive: "DOMAIN", Target: "HTTP 1", Enabled: true,
+			Params: []string{"wiki.test", "new.test"}},
+		{Directive: "IP-CIDR", Target: "HTTP 1", Enabled: true, Params: []string{"10.0.0.0/8"}},
+		{Directive: "DOMAIN", Target: "HTTP 1", Enabled: true, Params: []string{"off.test"}},
+		{Directive: "DOMAIN", Target: "HTTP 1", Enabled: true,
+			Params: []string{"same.test", "same.test"}}} {
+		added, err := snapshot.AddRoute(route)
+		require.NoError(t, err)
+		keys = append(keys, added.Key)
+	}
+	require.Equal(t, map[string]string{keys[0]: snapshot.Routes[1].Key,
+		keys[2]: snapshot.Routes[2].Key}, Describe(snapshot, nil, Options{}).Shadowed)
+}
+
 func TestGenerate_BuiltinMembers(t *testing.T) {
 	snapshot := makeSnapshot(t)
 	for _, fallback := range []config.Fallback{

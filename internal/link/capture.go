@@ -54,6 +54,8 @@ const maxPingRules = 4096
 const dnsUDP = "17"
 const dnsTCP = "6"
 const pingChain = "PROXIMITY-PING"
+const markChain = "PROXIMITY-PING-MARK"
+const natChain = "PROXIMITY-PING-NAT"
 const pingSetPrefix = "proximity-ping"
 const pingSetSize = 65536
 const dnsChain = "PROXIMITY-DNS"
@@ -177,6 +179,7 @@ func (capture *captureState) filter(tools Tools, ping []PingRule, ipv6 bool) {
 		} else if _, err := tools.firewallOf(binary, "-N", pingChain); err != nil {
 			continue
 		}
+		marks, tunnel := [][]string{}, 0
 		for index, rule := range ping {
 			arguments, verdict := []string{"-A", pingChain}, "DROP"
 			if !family.owns(rule) {
@@ -193,9 +196,15 @@ func (capture *captureState) filter(tools Tools, ping []PingRule, ipv6 bool) {
 				// NOTE: Without the set the addresses of the rule cannot be checked, so every
 				// later address is dropped.
 				break
+			} else if rule.Set != "" && rule.Table != 0 {
+				marks = append(marks, append(slices.Clone(match), "-j", "MARK", "--set-mark",
+					strconv.Itoa(rule.Table)))
+				tunnel = len(marks) + 1
 			}
+			marks = append(marks, append(slices.Clone(match), "-j", "RETURN"))
 		}
 		_, _ = tools.firewallOf(binary, append([]string{"-I", "OUTPUT", "1"}, family.jump()...)...)
+		family.mark(tools, marks[:tunnel])
 		if last < 0 {
 			continue
 		}
@@ -220,6 +229,7 @@ func (capture *captureState) removePing(tools Tools) {
 		}
 		_, _ = tools.firewallOf(binary, "-F", pingChain)
 		_, _ = tools.firewallOf(binary, "-X", pingChain)
+		family.unmark(tools)
 		if output, err := tools.ipset("", "list", "-n"); err == nil {
 			for _, name := range strings.Fields(output) {
 				if strings.HasPrefix(name, pingSetPrefix+family.ip[1:]+"-") {
@@ -243,6 +253,57 @@ func (capture *captureState) removePing(tools Tools) {
 			}
 		}
 	}
+}
+
+// NOTE: An `ip rule` cannot match a set, so ping of a GEOIP route to a tunnel gets the mark of
+// the table of the outbound in `mangle`, and the kernel routes it again by the rule `fwmark`
+// of that table. Earlier routes return first and keep their order. The source of such ping
+// is the address of another device, so it is masqueraded.
+func (family pingFamily) mark(tools Tools, rules [][]string) {
+	binary, tables := family.binary(tools), []string{}
+	if len(rules) == 0 {
+		return
+	} else if _, err := tools.firewallOf(binary, "-t", "mangle", "-N", markChain); err != nil {
+		return
+	}
+	for _, rule := range rules {
+		_, _ = tools.firewallOf(binary, append([]string{"-t", "mangle", "-A", markChain},
+			rule...)...)
+		if index := slices.Index(rule, "--set-mark"); index >= 0 &&
+			!slices.Contains(tables, rule[index+1]) {
+			tables = append(tables, rule[index+1])
+		}
+	}
+	_, _ = tools.firewallOf(binary, append([]string{"-t", "mangle", "-I", "OUTPUT", "1"},
+		family.markJump()...)...)
+	if _, err := tools.firewallOf(binary, "-t", "nat", "-N", natChain); err != nil {
+		return
+	}
+	for _, table := range tables {
+		_, _ = tools.firewallOf(binary, "-t", "nat", "-A", natChain, "-m", "mark", "--mark", table,
+			"-p", family.protocol, "-j", "MASQUERADE")
+	}
+	_, _ = tools.firewallOf(binary, "-t", "nat", "-A", "POSTROUTING", "-j", natChain)
+}
+
+func (family pingFamily) unmark(tools Tools) {
+	binary := family.binary(tools)
+	for range 4 {
+		if _, err := tools.firewallOf(binary, append([]string{"-t", "mangle", "-D", "OUTPUT"},
+			family.markJump()...)...); err != nil {
+			break
+		}
+	}
+	_, _ = tools.firewallOf(binary, "-t", "mangle", "-F", markChain)
+	_, _ = tools.firewallOf(binary, "-t", "mangle", "-X", markChain)
+	for range 4 {
+		if _, err := tools.firewallOf(binary, "-t", "nat", "-D", "POSTROUTING", "-j",
+			natChain); err != nil {
+			break
+		}
+	}
+	_, _ = tools.firewallOf(binary, "-t", "nat", "-F", natChain)
+	_, _ = tools.firewallOf(binary, "-t", "nat", "-X", natChain)
 }
 
 func (family pingFamily) binary(tools Tools) string {
@@ -282,6 +343,11 @@ func (family pingFamily) unredirect(tools Tools) {
 func (family pingFamily) jump() []string {
 	return []string{"-m", "mark", "--mark", strconv.Itoa(CaptureMark), "-p", family.protocol,
 		family.match, "echo-request", "-j", pingChain}
+}
+
+func (family pingFamily) markJump() []string {
+	return []string{"-m", "mark", "--mark", "0", "-p", family.protocol, family.match,
+		"echo-request", "-j", markChain}
 }
 
 func (family pingFamily) masquerade(device string) []string {

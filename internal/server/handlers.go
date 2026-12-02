@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -576,10 +577,14 @@ func (server *Server) moveFallback(request *http.Request, _ session) (any, error
 func (server *Server) getRoutes(_ *http.Request, _ session) (any, error) {
 	snapshot := server.store.Snapshot()
 	problems, failure := server.problems()
+	server.mutex.Lock()
+	shadowed := map[string]string{}
+	maps.Copy(shadowed, server.layout.Shadowed)
+	server.mutex.Unlock()
 	return map[string]any{"routes": snapshot.Routes, "directives": rules.Directives,
 		"warnings": rules.Check(router.Items(snapshot)), "problems": problems,
 		"failure": failure, "default_target": snapshot.Settings.DefaultTarget,
-		"hits": server.tracker.Hits()}, nil
+		"hits": server.tracker.Hits(), "shadowed": shadowed}, nil
 }
 
 func (server *Server) clearHits(_ *http.Request, current session) (any, error) {

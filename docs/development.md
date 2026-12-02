@@ -111,6 +111,12 @@ the `web` stage of the `Dockerfile` runs `npm ci` and `vite build` inside the bu
 the `build` stage embeds the result. `docker compose build` / `make up` never change
 files in the working tree.
 
+`vite build` writes a gzip twin `name.gz` (level 9) next to every script, style and
+picture of `dist/assets` larger than 1 KB. The server sends the twin with
+`Content-Encoding: gzip` and `Vary: Accept-Encoding` when the browser accepts gzip, the
+original file otherwise; nothing is compressed at run time. The main script is 1.6 MB,
+0.46 MB over the wire.
+
 ### Docker Hub mirrors
 
 The image is built from Docker Hub images (the `ARG *_IMAGE` lines of the `Dockerfile`).
@@ -186,6 +192,7 @@ repository every second, so edits in `web/src` reload the page. Run the Go binar
 |---|---|
 | `src/App.vue` | layout, header statistics, navigation, sign-in and first-run dialogs, theme |
 | `src/api.js` | fetch wrapper, session state, role helpers |
+| `src/antd.js` | the Ant Design Vue components that the templates use; only these are registered and bundled. A new `<a-…>` tag needs its component here, `antd.test.js` checks both ways |
 | `src/views/*.vue` | one view per section: `Dashboard.vue` has the Overview, Connection map, Outbounds and Unreachable routes tabs, `Routes.vue` shows `Fallbacks.vue` at the bottom, `Settings.vue` shows `Users.vue` as its third section; `OutboundDialog.vue`, `InboundDialog.vue`, `RouteDialog.vue` and `FallbackDialog.vue` are the editors, shared by the section pages and the connection map |
 | `src/components/ConnectionMap.vue` | connection map: rendering, hover highlight, popups, edit dialogs, zoom, fit to screen and full screen |
 | `src/components/RuleEditor.vue` | route parameters editor: highlighting overlay, line numbers, load, save and sort |

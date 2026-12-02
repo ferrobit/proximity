@@ -192,7 +192,6 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { message, Modal } from 'ant-design-vue'
 import { ControlOutlined, GlobalOutlined, HeartOutlined, IdcardOutlined, ImportOutlined, ProfileOutlined, QrcodeOutlined, UploadOutlined } from '@ant-design/icons-vue'
-import jsQR from 'jsqr'
 import { api, id } from '../api'
 import { typeLabels } from '../format'
 import { carrierHints, carrierOf, checkServers, exitOptions, serversHint, splitServers } from '../dns'
@@ -301,7 +300,10 @@ function readCode(file) {
   const reader = new FileReader()
   reader.onload = () => {
     const image = new Image()
-    image.onload = () => {
+    image.onload = async () => {
+      // NOTE: The QR decoder is a quarter of the bundle and is needed only here, so it is loaded on
+      // the first use.
+      const { default: jsQR } = await import('jsqr')
       const canvas = document.createElement('canvas')
       canvas.width = image.naturalWidth
       canvas.height = image.naturalHeight

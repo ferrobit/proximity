@@ -187,14 +187,15 @@ default target is **DIRECT** or a **HOST** outbound, sends it through the tunnel
 OpenVPN or AmneziaWG outbound (the tunnel must be up), and other addresses (proxies,
 fallbacks, REJECT) do not answer. Check such an address with TCP (`curl`) instead, or
 switch the option off: then every ping leaves directly, past the routes. A GEOIP route is
-checked by the networks of its country (an `ipset`); a GEOIP route to a tunnel drops its
-ping. A route that cannot be checked by address (IP-ASN, a source or a process, or GEOIP
+checked by the networks of its country (an `ipset`); ping of a GEOIP route to a tunnel
+gets the mark of the tunnel table in `mangle`. A route that cannot be checked by address (IP-ASN, a source or a process, or GEOIP
 when the GeoIP database or `ipset` is missing) with a target that is not direct stops ping
 to every address that no earlier route allows.
 
 ```bash
 sudo iptables -S PROXIMITY-PING           # RETURN: ping may go out directly, DROP: it may not
 sudo ipset list -t | grep -A6 proximity-ping   # networks of the GEOIP routes
+sudo iptables -t mangle -L PROXIMITY-PING-MARK -v -n   # GEOIP ping into tunnels
 ip rule show | grep -E '^516[56]'         # ping into tunnels: lookup <table of the outbound>
 sudo iptables -t nat -S POSTROUTING | grep 198.18   # source of ping into tunnels
 ```

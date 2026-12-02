@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"mime"
 	"net/http"
 	"net/netip"
 	"os"
@@ -209,6 +210,20 @@ func internalNew(options Options) (*Server, error) {
 	store.Subscribe(server.notify)
 	server.register()
 	return server, nil
+}
+
+func acceptsGzip(header string) bool {
+	for item := range strings.SplitSeq(header, ",") {
+		name, weight, _ := strings.Cut(item, ";")
+		if strings.TrimSpace(name) != "gzip" {
+			continue
+		} else if quality, ok := strings.CutPrefix(strings.TrimSpace(weight), "q="); !ok {
+			return true
+		} else if value, err := strconv.ParseFloat(quality, 64); err == nil && value > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func traceSize(value int64) string {
@@ -707,6 +722,15 @@ func (server *Server) static(dist fs.FS) http.Handler {
 			writer.Header().Set("Cache-Control", "no-cache")
 		} else if strings.HasPrefix(path, "assets/") {
 			writer.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+			if _, err := fs.Stat(content, path+".gz"); err == nil {
+				writer.Header().Set("Vary", "Accept-Encoding")
+				if acceptsGzip(request.Header.Get("Accept-Encoding")) {
+					writer.Header().Set("Content-Encoding", "gzip")
+					writer.Header().Set("Content-Type", cmp.Or(mime.TypeByExtension(filepath.Ext(path)),
+						"application/octet-stream"))
+					request.URL.Path += ".gz"
+				}
+			}
 		}
 		files.ServeHTTP(writer, request)
 	})

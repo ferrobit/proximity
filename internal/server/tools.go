@@ -226,7 +226,7 @@ func systemPing(snapshot config.Config, links map[string]link.Status, address ne
 			return config.TargetDirect, false
 		}
 		for _, outbound := range snapshot.Outbounds {
-			if link.Table(outbound.Slot) == rule.Table && rule.Table != 0 && rule.Set == "" {
+			if link.Table(outbound.Slot) == rule.Table && rule.Table != 0 {
 				return outbound.ID, false
 			}
 		}

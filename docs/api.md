@@ -193,7 +193,7 @@ Empty key and certificate fields are generated on save.
 
 | Method and path | Level | Description |
 |---|---|---|
-| `GET /api/routes` | 1 | `{routes, directives, default_target, warnings, failure, hits}`; `hits` maps a route key, `default` (everything else) or `inbound:<id>` to `{count, last}` (total matches, Unix time of the last one) |
+| `GET /api/routes` | 1 | `{routes, directives, default_target, warnings, failure, hits, shadowed}`; `hits` maps a route key, `default` (everything else) or `inbound:<id>` to `{count, last}` (total matches, Unix time of the last one); `shadowed` maps the key of a route that can never be hit (every rule of it is a rule of an earlier route, which mihomo matches first) to the key of that earlier route |
 | `DELETE /api/routes/hits` | 2 | Reset the hit counters and their history |
 | `POST /api/routes` | 2 | `{id, directive, target, params: [...], enabled}` |
 | `POST /api/routes/preview` | 1 | Same body → `{params, lines}` (normalized parameters and mihomo rules) or an error with the line number |

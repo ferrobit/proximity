@@ -2,6 +2,7 @@ package router
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -73,9 +74,10 @@ type Options struct {
 }
 
 type Layout struct {
-	Origins []string
-	Probe   map[string]string
-	Sources map[string]int
+	Origins  []string
+	Probe    map[string]string
+	Sources  map[string]int
+	Shadowed map[string]string
 }
 
 type document struct {
@@ -113,6 +115,8 @@ type buildState struct {
 	origins   []string
 	probe     map[string]string
 	sources   map[string]int
+	claims    map[rules.Key]string
+	shadowed  map[string]string
 	providers map[string]ruleProvider
 	capture   bool
 	servers   []string
@@ -154,7 +158,8 @@ func Generate(snapshot config.Config, links map[string]link.Status, options Opti
 // Sources to the first of its ProbeSourceSize local UDP ports.
 func Describe(snapshot config.Config, links map[string]link.Status, options Options) Layout {
 	state := build(snapshot, links, options)
-	return Layout{Origins: state.origins, Probe: state.probe, Sources: state.sources}
+	return Layout{Origins: state.origins, Probe: state.probe, Sources: state.sources,
+		Shadowed: state.shadowed}
 }
 
 func InboundOrigin(id string) string {
@@ -254,7 +259,8 @@ func build(snapshot config.Config, links map[string]link.Status, options Options
 	state := &buildState{config: snapshot, links: links, variants: map[string][]rules.Variant{},
 		active:   map[string]bool{config.TargetDirect: true, config.TargetReject: true},
 		warnings: []string{}, cache: map[string][]dnsUpstream{}, origins: []string{},
-		probe: map[string]string{}, sources: map[string]int{}, providers: map[string]ruleProvider{},
+		probe: map[string]string{}, sources: map[string]int{}, claims: map[rules.Key]string{},
+		shadowed: map[string]string{}, providers: map[string]ruleProvider{},
 		capture: options.Capture, servers: options.System}
 	settings := snapshot.Settings
 	state.document = document{MixedPort: settings.MixedPort, AllowLan: true,
@@ -307,6 +313,30 @@ func (state *buildState) addRules(origin string, lines ...string) {
 	state.document.Rules = append(state.document.Rules, lines...)
 	for range lines {
 		state.origins = append(state.origins, origin)
+	}
+}
+
+// NOTE: mihomo stops at the first matching rule: a route whose every condition an earlier route
+// already has never gets a hit, Shadowed names that earlier route.
+func (state *buildState) claim(origin string, parsed []rules.Rule, variants []rules.Variant) {
+	owner, free := "", false
+	for _, rule := range parsed {
+		for _, key := range rule.Keys(variants) {
+			first, found := state.claims[rules.Key{Condition: key.Condition}]
+			if !found {
+				first, found = state.claims[key]
+			}
+			if !found {
+				state.claims[key], free = origin, true
+			} else if first == origin {
+				free = true
+			} else {
+				owner = cmp.Or(owner, first)
+			}
+		}
+	}
+	if owner != "" && !free {
+		state.shadowed[origin] = owner
 	}
 }
 
@@ -574,6 +604,7 @@ func (state *buildState) buildRules() {
 			continue
 		}
 		state.noteDomains(route.Target, parsed)
+		state.claim(route.Key, parsed, state.variants[route.Target])
 		for _, rule := range parsed {
 			state.addRules(route.Key, rule.Lines(route.Target, state.variants[route.Target])...)
 			if strings.HasPrefix(rule.Directive, "PROCESS-") {

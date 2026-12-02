@@ -145,4 +145,5 @@ it, `STAND_OFFLINE=1` adds a time server. Checks print `PASS`/`FAIL`, exit 0 if 
 ## Faster
 - One package/test: `go test ./internal/link -run TestX`; full `make test` once at the end.
 - UI only: `make dev`. Image cache: `web/` change skips Go helpers, `internal/` skips `npm ci`.
+- New `<a-…>` tag in a template: add its component to `web/src/antd.js` (`npm test` fails else).
 - Seed and read through the API (`docs/api.md`); browser only for pictures.

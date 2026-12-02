@@ -360,16 +360,32 @@ Found by a review of the whole project (code, tests, build, security), not by a 
     router does not rewrite the file every 30 s, and up to a minute may be lost on a stop.
     Test `TestSave_History`.
 
-- [ ] **Hits of rule sets and of one rule shared by routes**
+- [x] **Hits of rule sets and of one rule shared by routes**
   - A route that expands to many rules is summed correctly, but when two routes produce
     the same rule, mihomo counts only the first (the second never matches): the editor
     could show such routes as "never hit" with the reason. Also a rule list that does not
     match the origins (length differs) drops counts until the next reload.
+  - Done 2026-12-02: the generator notes a route whose every condition (with its port; an
+    earlier rule for any port covers all ports) an earlier route has (`Layout.Shadowed`,
+    `shadowed` of `GET /api/routes`); the Hits column shows *never* with the name of the
+    earlier route. A rule list that does not fit the origins no longer resets the counts:
+    they are added on the next poll that fits (before, they were counted twice). Only
+    identical conditions are found, not a wider one (a suffix that covers a domain). Tests
+    `TestDescribe_Shadowed`, `TestRuleKeys_Variants`, `TestHits_Counters`,
+    `TestServer_Hits`.
 
-- [ ] **UI is sent without compression**
+- [x] **UI is sent without compression**
   - One script of 1.95 MB, no gzip: 0.6 MB compressed (3.3 times less). Ant Design is
     imported whole (`app.use(Antd)`). Serve pre-compressed files and import only the used
     components.
+  - Done 2026-12-02: `web/src/antd.js` registers only the 32 used components
+    (`antd.test.js` checks the templates both ways); the QR decoder `jsqr` loads on the
+    first image import. `vite build` writes `name.gz` twins, the server sends them to
+    browsers that accept gzip (`TestStatic_Gzip`). The main script went from 2.18 MB
+    (0.64 MB over the wire with gzip, none was used) to 1.60 MB, 0.46 MB over the wire:
+    4.7 times less traffic than before.
+  - Left: the views are not split into chunks loaded on demand (1.6 MB is still parsed
+    at the first visit).
 
 - [ ] **No CI**
   - Tests run only on the developer machine and in the pre-commit hook. A GitHub Actions
@@ -548,12 +564,17 @@ document `proximity-openvpn-test-report.md`.
   - Left: IP-ASN (no ASN database is bundled), source and process routes still end the
     filter with DROP.
 
-- [ ] **Ping of a GEOIP route to a tunnel goes nowhere**
+- [x] **Ping of a GEOIP route to a tunnel goes nowhere**
   - An `ip rule` cannot match an `ipset`, so ping of a GEOIP route to an OpenVPN or
     AmneziaWG outbound is dropped instead of going through the tunnel. Idea: in `mangle
     OUTPUT` mark unmarked echo requests to the set with the table of the outbound (the
     rule 5100 `fwmark <table>` exists), with `-d <network> -j RETURN` for earlier IP
     routes to keep their order.
+  - Done: 2026-12-02 as in the idea: chain `PROXIMITY-PING-MARK` in `mangle OUTPUT` (only
+    when a GEOIP route goes to a tunnel), masquerade by the mark in `PROXIMITY-PING-NAT`.
+    Checked in network namespaces with the real code, `iptables` and `ipset`: an address
+    of the set answers through the tunnel, an earlier IP route keeps its way, removal
+    leaves no rules and no sets.
 
 - [x] **Ping of a name with fake-IP**
   - Not checked: `ping <name>` when the host resolves through the DNS of

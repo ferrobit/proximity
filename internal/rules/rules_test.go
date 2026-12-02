@@ -248,6 +248,19 @@ func TestParse_Punycode(t *testing.T) {
 	require.Equal(t, "xn--fsq", punycode("例"))
 }
 
+func TestRuleKeys_Variants(t *testing.T) {
+	variants := []Variant{{Port: 443, Target: "P~https"}}
+	require.Equal(t, []Key{{Condition: "DOMAIN-SUFFIX,example.com", Port: 443},
+		{Condition: "DOMAIN-SUFFIX,example.com"}},
+		parseOne(t, DomainSuffix, "example.com").Keys(variants))
+	require.Equal(t, []Key{{Condition: "IP-CIDR,1.2.3.4/32", Port: 8080}},
+		parseOne(t, IPCIDR, "1.2.3.4:8080").Keys(variants))
+	require.Equal(t, []Key{{Condition: "IP-CIDR,1.2.3.0/24,no-resolve", Port: 443},
+		{Condition: "IP-CIDR,1.2.3.0/24,no-resolve"}},
+		parseOne(t, IPCIDR, "1.2.3.0/24,no-resolve").Keys(variants))
+	require.Equal(t, []Key{{Condition: "DST-PORT,443"}}, parseOne(t, TargetPort, "443").Keys(variants))
+}
+
 func TestRuleLines_Variants(t *testing.T) {
 	variants := []Variant{{Port: 443, Target: "P~https"}, {Port: 21, Target: "P~ftp"}}
 	{
