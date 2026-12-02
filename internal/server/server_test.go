@@ -107,6 +107,73 @@ func send(t *testing.T, server *Server, cookie *http.Cookie, method string, path
 	return result
 }
 
+func failureCounts(guard *loginGuard) map[string]int {
+	result := map[string]int{}
+	for key, failure := range guard.failures {
+		result[key] = failure.count
+	}
+	return result
+}
+
+func TestLoginGuard_Lockout(t *testing.T) {
+	now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	guard := makeLoginGuard(func() time.Time {
+		return now
+	})
+	keys := loginKeys(remoteHost("192.0.2.7:4100"), " Admin ")
+	require.Equal(t, []string{"address 192.0.2.7", "user admin"}, keys)
+	require.Equal(t, "bad address", remoteHost("bad address"))
+	for index := range loginFreeFailures - 1 {
+		count, lockout := guard.fail(keys)
+		require.Equal(t, index+1, count)
+		require.Zero(t, lockout)
+		require.Zero(t, guard.locked(keys))
+	}
+	{
+		count, lockout := guard.fail(keys)
+		require.Equal(t, loginFreeFailures, count)
+		require.Equal(t, time.Minute, lockout)
+		require.Equal(t, time.Minute, guard.locked(keys))
+		require.Equal(t, time.Minute, guard.locked(loginKeys("192.0.2.7", "other")))
+		require.Equal(t, time.Minute, guard.locked(loginKeys("192.0.2.8", "admin")))
+		require.Zero(t, guard.locked(loginKeys("192.0.2.8", "other")))
+	}
+	{
+		now = now.Add(time.Minute)
+		require.Zero(t, guard.locked(keys))
+		_, lockout := guard.fail(keys)
+		require.Equal(t, 2*time.Minute, lockout)
+		now = now.Add(30 * time.Second)
+		require.Equal(t, 90*time.Second, guard.locked(keys))
+	}
+	{
+		for range 20 {
+			guard.fail(keys)
+		}
+		_, lockout := guard.fail(keys)
+		require.Equal(t, loginMaxLockout, lockout)
+	}
+	{
+		guard.succeed(keys)
+		require.Zero(t, guard.locked(keys))
+		count, _ := guard.fail(keys)
+		require.Equal(t, 1, count)
+		now = now.Add(loginMemory + time.Second)
+		count, _ = guard.fail(keys)
+		require.Equal(t, 1, count)
+	}
+	{
+		for index := range loginPruneSize {
+			guard.fail(loginKeys("198.51.100.1", fmt.Sprintf("user%v", index)))
+		}
+		require.Len(t, guard.failures, loginPruneSize+3)
+		now = now.Add(2 * time.Minute)
+		guard.fail(loginKeys("198.51.100.2", "late"))
+		require.Equal(t, map[string]int{"address 198.51.100.1": loginPruneSize,
+			"address 198.51.100.2": 1, "user late": 1}, failureCounts(guard))
+	}
+}
+
 func TestNew_Problems(t *testing.T) {
 	directory := t.TempDir()
 	blocker := filepath.Join(directory, "file")
@@ -756,6 +823,26 @@ func TestServer_Inbounds(t *testing.T) {
 		server.synchronize()
 		require.NotContains(t, server.manager.Inbounds(), "Edge")
 	}
+}
+
+func TestServer_LoginLimit(t *testing.T) {
+	server := makeServer(t)
+	for range loginFreeFailures {
+		code, body, _ := call(t, server, nil, http.MethodPost, "/api/login",
+			loginRequest{Username: "admin", Password: "wrong"})
+		require.Equal(t, http.StatusUnauthorized, code)
+		require.Equal(t, "invalid user name or password", body["error"])
+	}
+	code, body, cookie := call(t, server, nil, http.MethodPost, "/api/login",
+		loginRequest{Username: "admin", Password: "secret123"})
+	require.Equal(t, http.StatusTooManyRequests, code)
+	require.Equal(t, "too many failed logins, try again in 1m0s", body["error"])
+	require.Nil(t, cookie)
+	server.guard.now = func() time.Time {
+		return time.Now().Add(loginLockout)
+	}
+	login(t, server, "admin", "secret123")
+	require.Empty(t, server.guard.failures)
 }
 
 func TestServer_Outbounds(t *testing.T) {

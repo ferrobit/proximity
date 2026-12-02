@@ -67,6 +67,7 @@ type Server struct {
 	statePath string
 	mux       *http.ServeMux
 	traced    map[string]tracedConnection
+	guard     *loginGuard
 }
 
 type tracedConnection struct {
@@ -143,7 +144,8 @@ func internalNew(options Options) (*Server, error) {
 	server := &Server{options: options, store: store, dirty: make(chan struct{}, 1),
 		started: time.Now(), warnings: []string{}, mux: http.NewServeMux(),
 		traced: map[string]tracedConnection{}, clock: options.Clock,
-		probe: probeState{waiters: map[int]chan string{}}, dnsHosts: map[string][]string{}}
+		probe: probeState{waiters: map[int]chan string{}}, dnsHosts: map[string][]string{},
+		guard: makeLoginGuard(time.Now)}
 	if server.probe.port, server.probe.secret, err = makeProbe(); err != nil {
 		return nil, err
 	}

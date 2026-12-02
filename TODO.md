@@ -279,10 +279,14 @@ From the screenshots of every page and dialog. Most important first.
 
 Found by a review of the whole project (code, tests, build, security), not by a bug report.
 
-- [ ] **Login: no limit on attempts**
+- [x] **Login: no limit on attempts**
   - A wrong password waits 700 ms, but parallel requests are not limited: a password can be
     guessed with many connections at once. Add a growing delay or a lockout per address and
     per user name (for example 5 failures → 1 minute, doubling), shown in the server log.
+  - Done: `loginGuard` counts failures per client address and per user name; the 5th failure
+    locks both for 1 minute, every next one doubles it up to 1 hour, a success clears them.
+    A locked login answers `429` before the password is checked; the lock is in the server
+    log. Behind a reverse proxy all clients share its address.
 
 - [ ] **Web UI only over plain HTTP**
   - Port 8899 has no TLS (encrypted connection); the session cookie has no `Secure` flag, the

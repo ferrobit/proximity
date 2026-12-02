@@ -26,6 +26,11 @@ use it for scripting: provisioning outbounds, toggling routes, exporting backups
 Sign in with `POST /api/login`; the server sets the `proximity_session` cookie (HTTP-only,
 7 days). Send the cookie with later requests.
 
+Failed logins are limited per client address and per user name: after 5 failures both are
+locked for 1 minute, every next failure doubles the lock up to 1 hour, a successful login
+clears the count. A locked login answers `429` with `too many failed logins, try again in …`
+before the password is checked.
+
 Access levels:
 
 | Level | Role |

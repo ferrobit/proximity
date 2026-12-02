@@ -297,12 +297,23 @@ func (server *Server) login(request *http.Request, _ session) (any, error) {
 	if err := decode(request, &body); err != nil {
 		return nil, err
 	}
+	address := remoteHost(request.RemoteAddr)
+	keys := loginKeys(address, body.Username)
+	if wait := server.guard.locked(keys); wait > 0 {
+		return nil, fail(http.StatusTooManyRequests, "too many failed logins, try again in %v",
+			(wait + time.Second - 1).Truncate(time.Second))
+	}
 	snapshot := server.store.Snapshot()
 	user, found := snapshot.FindUser(body.Username)
 	if !found || !auth.VerifyPassword(user.PasswordHash, body.Password) {
+		if count, lockout := server.guard.fail(keys); lockout > 0 {
+			server.options.Logf("login of '%v' from '%v' is locked for %v after %v failures",
+				body.Username, address, lockout, count)
+		}
 		time.Sleep(failedLoginDelay)
 		return nil, fail(http.StatusUnauthorized, "invalid user name or password")
 	}
+	server.guard.succeed(keys)
 	return server.authorize(body.Username)
 }
 
