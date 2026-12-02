@@ -94,6 +94,10 @@ make stand-logs       # end-to-end checks of clearing the logs: the button and S
 make stand-hits       # end-to-end checks of the route hit counters and their chart
 make stand-tools      # end-to-end checks of the page Tools (address check and ping)
 make stand-latency    # latency benchmark: curl directly vs Proximity, stages per way
+make stand-openvpn-client  # a stock OpenVPN client against the OpenVPN inbounds
+make stand-openvpn-server  # OpenVPN outbounds against a stock OpenVPN server
+make stand-latency-paths   # time of a request through every inbound, route and outbound
+make stand-recovery        # loss and return of the far side of the outbounds
 make down     # stop
 ```
 
@@ -326,6 +330,10 @@ make stand-logs                         # stand "logs": 21 checks, about 40 seco
 make stand-hits                         # stand "hits": 14 checks, about 30 seconds
 make stand-tools                        # stand "tools": 23 checks, about 40 seconds
 make stand-latency                      # stand "latency": 18 checks, about 30 seconds
+make stand-openvpn-client               # stand "openvpn-client": 23 checks, about 3 minutes
+make stand-openvpn-server               # stand "openvpn-server": 22 checks, about 4 minutes
+make stand-latency-paths                # stand "latency-paths": 29 checks, about 1.5 minutes
+make stand-recovery                     # stand "recovery": 26 checks, about 6 minutes
 bash scripts/stands/pair/stand.sh up    # only start the stand; "down" removes it
 ```
 
@@ -340,9 +348,14 @@ bash scripts/stands/pair/stand.sh up    # only start the stand; "down" removes i
 | `hits` | one instance with its proxy port `7899` published, and a headless browser (the tools of the screenshots) | `make stand-hits` (`check.sh`): requests through the HTTP proxy of the router to `one.test` (route *One*), `*.two.test` (route *Two*) and another name; the counts per route and for *Everything else*, the time of the last hit, the history samples, a reload of the router configuration neither loses nor repeats hits, the counts after a restart of the container, the chart on the dashboard, the chart and the **Hits** column of the Routes page, the reset |
 | `tools` | a web server `web.tools.test:8080`, an exit instance with an anonymous SOCKS5 inbound, the checked instance with HOST 1 and SOCKS5 1 (to the exit, DNS `tcp://127.0.0.11` through it) and the route `tools.test` → SOCKS5 1, and a headless browser | `make stand-tools` (`check.sh`): the address check (route and rule, chain, router answer, every outbound connects, DNS of SOCKS5 1 through it, closed port closed by the far side, unknown name, URL, address without DNS), the ping (ICMP through DIRECT and HOST 1, TCP through SOCKS5 1, an absent address), a viewer is refused, the page (menu order, the path, the ping map) and the pictures `tools-lookup.png`, `tools-ping.png` |
 | `latency` | a web server `web.latency.test` / `slow.latency.test` (HTTP `8080`, HTTPS `8443` with an own CA through `SSL_CERT_FILE`; `/delay/<ms>`, `/bytes/<count>`), a SOCKS5 server that waits `LATENCY_SOCKS_DELAY` ms (40) before it connects, the checked instance with SOCKS5 1 and the route *Slow* (`slow.latency.test`) to it, and `curl` in a container | `make stand-latency` (`check.sh`): the same HTTPS request `LATENCY_RUNS` times (10) with `curl` directly and through the proxy port (prints both, the router may add at most `LATENCY_LIMIT` ms, 15), then **Latency by stage**: route, chain, every way answers, the router reports its connections, the server delay lands in *wait*, the far proxy delay in *connect*, the stages add up, the tool agrees with `curl`, route *Slow* pays the proxy delay, plain HTTP has no TLS stage and the whole body, a closed port, only HTTP and HTTPS; prints the stage tables as a benchmark |
+| `openvpn-client` | the checked instance with OpenVPN inbounds UDP `7800` and TCP `7801` (users alice and bob, one-time codes, pushed route `1.1.1.0/24`), a SOCKS5 outbound to an exit instance (route `1.1.1.2/32`), a box with the stock `openvpn` of the image driven by `openvpn.sh` through its management interface, the echo "Internet" on `1.1.1.1` and `1.1.1.2` | `make stand-openvpn-client` (`check.sh`): the exported configuration has the static challenge and the keys; the client connects over UDP and TCP with the code typed into the static challenge and with the code after the password; the server lists it and counts its traffic; the pushed route leads into the tunnel; ping of the server end; traffic leaves DIRECT from the server or through the SOCKS5 exit; refused: wrong password, wrong code, password without a code, unknown and disabled user, a client certificate of a foreign CA, a foreign `tls-crypt` key, a server of a foreign CA |
+| `openvpn-server` | the checked instance (proxy port `7899` published), a box with three stock OpenVPN servers (`server.sh`: UDP and TCP `1194`, UDP `1195` with a dynamic challenge; `verify.sh` checks the password and the code with `oathtool`; keys made by `POST /api/inbounds/generate`), the echo "Internet" on `1.1.1.1` and `1.1.1.5` | `make stand-openvpn-server` (`check.sh`): outbounds connect with the static challenge, the code after the password, TCP, the dynamic challenge and an encrypted client key; each gets the pushed route `1.1.1.0/24` and its traffic leaves through the server; wrong password, wrong one-time key, wrong key password, a server of a foreign CA and a foreign `tls-crypt` key end as `failed` |
+| `latency-paths` | the checked instance with SOCKS5, OpenVPN UDP and TCP inbounds and SOCKS5 and OpenVPN outbounds to an exit instance (routes `1.1.1.2` and `1.1.1.3`, the rest DIRECT), boxes with stock OpenVPN clients, the echo "Internet"; the requests come from `measure.mjs` in a `node:22-alpine` container in the network of a box | `make stand-latency-paths` (`check.sh`): every path (none, HTTP proxy, SOCKS5 in, OpenVPN UDP / TCP in × DIRECT, SOCKS5 out, OpenVPN out) passes all requests and leaves from the expected exit, its median overhead stays below `PATHS_LIMIT` (50 ms); prints median, p90, connect and first byte. `PATHS_SAMPLES`, `PATHS_DELAY` (netem delay of the "Internet"), `PATHS_REPORT` (JSON) |
+| `recovery` | the checked instance (proxy port `7899` published) with outbounds Proxy (SOCKS5), Monitored (OpenVPN with monitoring) and Keepalive (OpenVPN, keepalive 2 / 10 s) to an exit instance, 2 attempts 2 s apart, recovery series every 5 s; the echo "Internet" | `make stand-recovery` (`check.sh`): the link is cut silently and restored, the far side restarts, the far side freezes (`docker pause`), the router restarts; every outbound notices the loss, comes back and carries traffic again; prints the times. 10 checks fail until the OpenVPN and proxy issues of `TODO.md` are fixed |
 | screenshots | two linked instances with sample data and traffic, see [Screenshots](#screenshots) | — |
 
-`scripts/stands/lib.sh` holds the common parts (image, network, instance, removal),
+`scripts/stands/lib.sh` holds the common parts (image, network, instance, removal, the
+echo "Internet" `stand_wan` that answers with the address of the client, `stand_box`),
 `lib.mjs` the helpers of the check scripts (API client, `docker`, `PASS` / `FAIL` lines;
 the exit code is 0 only when all checks passed). Variables: `PROXIMITY_IMAGE` (use a
 ready image instead of building `proximity-stand`), `STAND_SUBNET`, `STAND_KEEP=1` (leave

@@ -19,7 +19,7 @@ SYNC = rsync -a --delete --exclude /.git --exclude /bin --exclude /docs \
 
 .PHONY: all sync deps web build vet test test-web cover coverage-docs dev image up down restart logs screenshots screenshot clean
 .PHONY: stand-security stand-tunnel stand-reload stand-config stand-capture stand-dns stand-logs stand-hits stand-tools
-.PHONY: stand-latency
+.PHONY: stand-latency stand-openvpn-client stand-openvpn-server stand-latency-paths stand-recovery
 
 all: web build
 
@@ -137,6 +137,22 @@ stand-tools:
 stand-latency:
 	@mkdir -p $(ROOT)/tmp
 	bash scripts/stands/latency/check.sh
+
+stand-openvpn-client:
+	@mkdir -p $(ROOT)/tmp
+	bash scripts/stands/openvpn-client/check.sh
+
+stand-openvpn-server:
+	@mkdir -p $(ROOT)/tmp
+	bash scripts/stands/openvpn-server/check.sh
+
+stand-latency-paths:
+	@mkdir -p $(ROOT)/tmp
+	bash scripts/stands/latency-paths/check.sh
+
+stand-recovery:
+	@mkdir -p $(ROOT)/tmp
+	bash scripts/stands/recovery/check.sh
 
 clean:
 	rm -rf $(ROOT)

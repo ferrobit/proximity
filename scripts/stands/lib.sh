@@ -72,3 +72,27 @@ stand_down() {
         docker network rm "$stand_network" > /dev/null 2>&1 || true
     fi
 }
+
+# stand_wan <container> <address> ...: the "Internet" of a stand (echo/server.py): an HTTP
+# server on ports 80 and 443 of the given addresses that answers with the address of its
+# client. Other containers reach it with "ip route add 1.1.0.0/16 via <its address>".
+stand_wan() {
+    local name="$1"
+    shift
+    docker run -d --name "$name" --network "$stand_network" --cap-add NET_ADMIN \
+        -v "$stand_root/scripts/stands/echo:/echo:ro" "${STAND_ECHO_IMAGE:-python:3-alpine}" \
+        python3 /echo/server.py 80 443 > /dev/null
+    for address in "$@"; do
+        docker exec "$name" ip addr add "$address/32" dev lo
+    done
+}
+
+# stand_box <container> [docker run options ...] <image>: a container of the Proximity image
+# without Proximity (OpenVPN, ip, iptables, tc, bash), with a tunnel device; commands run
+# in it with "docker exec".
+stand_box() {
+    local name="$1"
+    shift
+    docker run -d --name "$name" --network "$stand_network" --cap-add NET_ADMIN \
+        --device /dev/net/tun --entrypoint sleep "$@" infinity > /dev/null
+}

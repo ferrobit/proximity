@@ -37,6 +37,9 @@ Terse on purpose. One line per trap. Add a line when something new fails.
 - `docker build` behind the TLS proxy: `--build-arg GO_IMAGE= NODE_IMAGE= BASE_IMAGE=`
   with images holding the proxy CA, or `PROXIMITY_IMAGE=<ready>`; apt sources → https.
 - Docker daemon gone after a pause: `rm -f /var/run/docker.pid`, start `dockerd`.
+- Debian mirrors blocked, Ubuntu `archive.ubuntu.com` open: build with `BASE_IMAGE` = ubuntu:24.04
+  (proxy CA, https sources, `Acquire::https::Proxy`), `docker build --network=host`.
+- `tc netem` is missing in the sandbox kernel (`PATHS_DELAY` untested here).
 - No NTP → OpenVPN waits: `STAND_OFFLINE=1` (pair stands too: without it "server starts" fails) (time server with aliases
   `time.cloudflare.com`, `time.google.com`, `pool.ntp.org`); screenshots:
   `stand_network_up` + `SCREENSHOT_NETWORK=proximity-stand`.
@@ -46,6 +49,12 @@ Terse on purpose. One line per trap. Add a line when something new fails.
 - mihomo binary for quick probes: `/home/claude/work/lab/dns/mihomo` (v1.19.34).
 
 ## Product traps
+- OpenVPN outbound restarts inside openvpn (`ping-restart`, TLS retry) keep the state `up`;
+  its monitoring pings `route_vpn_gateway`/`ifconfig_remote`, both empty with `topology
+  subnet` and no pushed routes → the check always passes (stand `recovery`).
+- Proxy outbound check is a TCP connect only: a frozen proxy (kernel still accepts) stays `up`.
+- Foreign `tls-crypt` key: the server drops silently; the outbound fails after 60 s with
+  `connection timed out`, like a dead server.
 - New outbound → `POST …/stop` says *does not exist*: retry for a few seconds.
 - Outbound stopped by `…/stop` stays stopped after a container restart.
 - One instance as OpenVPN client and server of itself: packets dropped → two instances.
@@ -79,6 +88,15 @@ Terse on purpose. One line per trap. Add a line when something new fails.
   `GET /api/outbounds`, real query `GET /dns/query?name=&type=A` (`Mihomo.Resolve`).
 
 ## Test traps
+- `docker restart` of a stand container drops its `ip route` (route to the echo "Internet"):
+  add it again after the restart.
+- `docker pause`: the kernel of the paused container still accepts TCP connections.
+- Two runs of one stand at once kill each other's containers (same names): wait for `EXIT`.
+- Stock OpenVPN client with static challenge: `--management-query-passwords`, answer
+  `password "Auth" "SCRV1:<b64 password>:<b64 code>"` (`scripts/stands/openvpn.sh`).
+- External server dynamic challenge: verify script writes `CRV1:R,E:<state>:<b64 user>:<text>`
+  to `$auth_failed_reason_file` and exits 1; the answer comes as `CRV1::<state>::<code>`.
+- Python test HTTP server: `disable_nagle_algorithm = True` (`echo/server.py`).
 - Capture test vs a leftover `proximity_tun`: own device name (`proximity_missing`).
 - One-time code test: clock a few seconds before the next 30 s window.
 - Expected OpenVPN config / `encoding/json` errors (jsonv2 in Go 1.27): build the
@@ -99,7 +117,10 @@ Terse on purpose. One line per trap. Add a line when something new fails.
 ## Stands
 `stand_instance <name> [docker options] <image>`: options go before the image, after it
 they are arguments of Proximity (*flag provided but not defined*).
-`scripts/stands/lib.sh`, `lib.mjs`. `PROXIMITY_IMAGE` skips build, `STAND_KEEP=1` keeps
+`scripts/stands/lib.sh`, `lib.mjs`. Also `stand_wan` (echo "Internet": answers with the client
+address = exit point), `stand_box` (image without Proximity), `openvpn.sh` (stock client via
+management), `net.mjs` (`totp`, `request` direct/HTTP/SOCKS5 with stage times).
+`PROXIMITY_IMAGE` skips build, `STAND_KEEP=1` keeps
 it, `STAND_OFFLINE=1` adds a time server. Checks print `PASS`/`FAIL`, exit 0 if all pass.
 
 | Stand | Start | Checks |
@@ -116,6 +137,10 @@ it, `STAND_OFFLINE=1` adds a time server. Checks print `PASS`/`FAIL`, exit 0 if 
 | hits | `make stand-hits` (30 s, 14, browser) | route hit counters from mihomo `/rules`, reload, restart, Dashboard and Routes charts |
 | tools | `make stand-tools` (40 s, 23, browser) | Tools page: lookup, DNS through outbounds, ping; pictures `tools-*.png` |
 | latency | `make stand-latency` (30 s, 18, openssl) | curl directly vs proxy port (overhead), Latency by stage: wait = server delay, far SOCKS5 delay in connect; `LATENCY_RUNS`, `LATENCY_LIMIT` |
+| openvpn-client | `make stand-openvpn-client` (3 min, 23) | stock client (`openvpn.sh`) → inbounds UDP/TCP: static challenge, code after password, exits DIRECT/SOCKS5, 7 refusals |
+| openvpn-server | `make stand-openvpn-server` (4 min, 22) | outbounds → stock server (`server.sh`, `verify.sh` + `oathtool`): static/dynamic challenge, append, TCP, encrypted key, 5 failures |
+| latency-paths | `make stand-latency-paths` (1.5 min, 29, `node:22-alpine`) | HTTP time through every inbound × route × outbound vs direct; `PATHS_SAMPLES`, `PATHS_LIMIT`, `PATHS_DELAY` (netem), `PATHS_REPORT` |
+| recovery | `make stand-recovery` (6 min, 26; 10 fail: OpenVPN issues in TODO) | link cut / restart / freeze of the far side, router restart; detection and recovery times |
 
 ## Faster
 - One package/test: `go test ./internal/link -run TestX`; full `make test` once at the end.

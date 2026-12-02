@@ -432,6 +432,37 @@ document `proximity-openvpn-test-report.md`.
 
 ### Open issues found by the tests
 
+- [ ] **OpenVPN outbound stays `up` while openvpn reconnects inside**
+  - Found by the stand `recovery` (2026-12-02): after `ping-restart` or a TLS error openvpn
+    restarts inside the same process (`SIGUSR1[soft,...]`); Proximity does not see it, the
+    state stays `up` for the whole outage (link cut 75 s, frozen far side 80 s), no
+    `reconnecting`, no attempts and no recovery series. Watch the management `>STATE:` /
+    the log for `SIGUSR1` and show `reconnecting`.
+
+- [ ] **OpenVPN outbound carries nothing after the server gives a new tunnel address**
+  - Found by the stand `recovery`: after a long outage the server hands out another
+    address (`10.110.2.3` -> `10.110.2.5`), openvpn logs *Pulled options changed on restart,
+    will need to close and reopen TUN/TAP device*; the routing table of the outbound keeps
+    only `blackhole default`, `ip rule from <old address>` stays. State `up`, all traffic
+    of its routes ends with `502 Bad Gateway` until a manual restart. The `init` hook is
+    called again: rebuild the table and the rules there.
+
+- [ ] **OpenVPN monitoring never fails without a pushed gateway**
+  - `openvpnDriver.check` pings `route_vpn_gateway`, else `ifconfig_remote`; with
+    `topology subnet` and no pushed route both are empty and the check returns success
+    without a probe. `monitoring.target` is not used for OpenVPN. Stand `recovery`
+    (outbound "Monitored"): the cut link is not noticed in 60 s.
+
+- [ ] **Proxy outbound check is only a TCP connect**
+  - A frozen proxy (`docker pause`: the kernel still accepts the connection) stays `up`
+    and its routes hang. Check the protocol (SOCKS5 greeting, HTTP `CONNECT`) or the probe
+    target through the proxy. Stand `recovery`, scenario "far side freezes".
+
+- [ ] **Foreign tls-crypt key looks like a dead server**
+  - The server drops the packets silently; the outbound fails only after 60 s with
+    `connection timed out` (stand `openvpn-server`). Hint in the message: "no answer from
+    the server: wrong address, port, protocol or tls-crypt key".
+
 - [x] **TOTP code can be reused**
   - Done: a code works once. It is accepted again only from the same
     user at the same address (a quick reconnect); another user or
@@ -544,8 +575,10 @@ document `proximity-openvpn-test-report.md`.
 
 - [ ] **Not covered yet**
   - Repeat the three tests in host mode (transparent capture).
-  - Put the lab (helper containers, client driver, case matrices) into
-    the repository as an automated test.
+  - Done 2026-12-02: the lab is in the repository as the stands `openvpn-client`,
+    `openvpn-server` and `recovery` (see "Test stands").
+  - Not covered by the stands: DNS through the tunnel of a stock client (no `dig` in the
+    image).
 
 ## VPN routes
 
@@ -641,15 +674,26 @@ document `proximity-openvpn-test-report.md`.
 
 ## Test stands
 
-- [ ] **Prepare ready stands for the usual tests**
-  - Done so far: `scripts/stands/pair` (two linked instances: security
+- [x] **Prepare ready stands for the usual tests**
+  - Done 2026-12-02: `scripts/stands/openvpn-client` (a stock OpenVPN client against the
+    inbounds: static challenge and code after the password, UDP and TCP, exit DIRECT or
+    SOCKS5, 7 refusals; 23 checks), `scripts/stands/openvpn-server` (outbounds against a stock
+    OpenVPN server with `verify.sh` + `oathtool`: static and dynamic challenge, append, TCP,
+    encrypted key, pushed route, 5 failures; 22 checks), `scripts/stands/latency-paths` (an
+    HTTP request through every inbound x route x outbound next to the direct one, table of
+    median / p90 / connect / first byte; complements `stand-latency` of the stages),
+    `scripts/stands/recovery` (link cut, restart, freeze of the far side, router restart;
+    detection and recovery times). Shared: `stand_wan` (echo "Internet" that answers with
+    the client address = exit point), `stand_box`, `openvpn.sh`, `net.mjs`.
+  - Still open: the stand `recovery` fails 10 of 26 checks because of the OpenVPN and proxy
+    issues above (section OpenVPN); move the stand of the screenshots under
+    `scripts/stands/` or not (see below).
+  - Done before: `scripts/stands/pair` (two linked instances: security
     checks of the OpenVPN inbound, checks of the link — routes, token,
     disabled user), `scripts/stands/reload` (an open page in a browser),
     `scripts/stands/broken-config` (start with a damaged configuration),
     the time server for a network without Internet (`STAND_OFFLINE=1`)
-    and the stand of the screenshots. Still to do: an external OpenVPN
-    client and an external OpenVPN server (not Proximity), latency,
-    recovery of lost connections.
+    and the stand of the screenshots.
   - A stand is a ready environment (containers, networks, sample data,
     helper scripts) that a test or a task starts with one command, so
     nobody has to work out again how it is built.
@@ -729,3 +773,4 @@ document `proximity-openvpn-test-report.md`.
   - Capture traffic with `tcpdump` on the container interfaces to see
     where packets wait.
   - Write down findings and fixes; add a repeatable latency benchmark.
+  - Benchmark of every path: `make stand-latency-paths` (2026-12-02), see "Test stands".
