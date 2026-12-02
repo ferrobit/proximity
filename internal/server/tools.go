@@ -122,6 +122,7 @@ type outboundCheck struct {
 	State     string          `json:"state"`
 	Resolvers []resolverCheck `json:"resolvers"`
 	Connect   connectCheck    `json:"connect"`
+	QUIC      *connectCheck   `json:"quic"`
 }
 
 type lookupResult struct {
@@ -152,10 +153,14 @@ type pingResult struct {
 	System    string      `json:"system"`
 	Blocked   bool        `json:"blocked"`
 	Capture   bool        `json:"capture"`
+	Fake      bool        `json:"fake"`
 	Outbounds []pingCheck `json:"outbounds"`
 }
 
 const probeTimeout = 8 * time.Second
+const probeSourceBase = 61000
+const quicTimeout = 4 * time.Second
+const quicPort = "443"
 const connectionPoll = 200 * time.Millisecond
 const lateLine = 500 * time.Millisecond
 const proxySettle = 5 * time.Second
@@ -569,6 +574,22 @@ func (server *Server) probeUser(id string) (string, error) {
 	return "", fmt.Errorf("outbound '%v' is not active in the router", id)
 }
 
+func (server *Server) probeTransport(id string) (tools.Transport, error) {
+	server.mutex.Lock()
+	defer server.mutex.Unlock()
+	user, found := server.layout.Probe[id]
+	if !found {
+		return tools.Transport{}, fmt.Errorf("outbound '%v' is not active in the router", id)
+	}
+	sources := []int{}
+	if first, found := server.layout.Sources[id]; found {
+		for index := range router.ProbeSourceSize {
+			sources = append(sources, first+index)
+		}
+	}
+	return tools.ProxyTransport(server.probeAddress(), user, server.probe.secret, sources), nil
+}
+
 func (server *Server) resolveVia(ctx context.Context, text string, host string) resolverCheck {
 	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
@@ -580,11 +601,11 @@ func (server *Server) resolveVia(ctx context.Context, text string, host string) 
 		addresses, err = net.DefaultResolver.LookupHost(ctx, host)
 	} else if parsed, problem := config.ParseDNSServer(serverText); problem != nil {
 		err = problem
-	} else if user, problem := server.probeUser(cmp.Or(exit, config.TargetDirect)); problem != nil {
+	} else if transport, problem := server.probeTransport(cmp.Or(exit,
+		config.TargetDirect)); problem != nil {
 		err = problem
 	} else {
-		addresses, err = tools.Lookup(ctx, tools.ProxyDial(server.probeAddress(), user,
-			server.probe.secret), parsed, host)
+		addresses, err = tools.Lookup(ctx, transport, parsed, host)
 	}
 	if result.Latency = milliseconds(time.Since(started)); err != nil {
 		result.Error = err.Error()
@@ -678,7 +699,28 @@ func (server *Server) checkOutbound(ctx context.Context, outbound config.Outboun
 			result.Connect.Latency = milliseconds(trial.elapsed)
 		}
 	})
+	if _, port, _ := net.SplitHostPort(target); port == quicPort {
+		group.Go(func() {
+			result.QUIC = server.checkQUIC(ctx, outbound.ID, target)
+		})
+	}
 	group.Wait()
+	return result
+}
+
+// NOTE: QUIC sites and games use UDP: a QUIC handshake with the target through the outbound
+// tells that UDP passes it. Only port 443 is tried, where QUIC (HTTP/3) is expected.
+func (server *Server) checkQUIC(ctx context.Context, id string, target string) *connectCheck {
+	ctx, cancel := context.WithTimeout(ctx, quicTimeout)
+	defer cancel()
+	result, started := &connectCheck{}, time.Now()
+	if transport, err := server.probeTransport(id); err != nil {
+		result.Error = err.Error()
+	} else if err = tools.Handshake(ctx, transport.Packet, target); err != nil {
+		result.Error = err.Error()
+	} else {
+		result.Latency = milliseconds(time.Since(started))
+	}
 	return result
 }
 
@@ -708,6 +750,11 @@ func (server *Server) pingAll(ctx context.Context, body toolRequest,
 	result := pingResult{Host: body.Host, Address: address.String(), Port: body.Port,
 		Count: body.Count, Capture: server.options.HostNetwork && snapshot.Settings.Capture}
 	result.System, result.Blocked = systemPing(snapshot, links, address)
+	if _, err := netip.ParseAddr(body.Host); err != nil {
+		// NOTE: The DNS of the capture answers every name with fake-IP, and mihomo answers an
+		// echo request to fake-IP itself at once, past the rules and the target.
+		result.Fake = result.Capture
+	}
 	targets := server.probeTargets(snapshot)
 	result.Outbounds = make([]pingCheck, len(targets))
 	group := sync.WaitGroup{}

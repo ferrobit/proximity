@@ -106,16 +106,21 @@ func ProxyDial(proxy string, user string, password string) DialFunc {
 	}
 }
 
-// NOTE: A plain (UDP) server is asked over TCP: the query goes through a proxy as a stream.
-func Lookup(ctx context.Context, dialFunc DialFunc, server config.DNSServer,
+// NOTE: A plain server is asked over UDP and DNS over QUIC goes over UDP too: through the
+// probe listener both use SOCKS5 UDP associate.
+func Lookup(ctx context.Context, transport Transport, server config.DNSServer,
 	name string) ([]string, error) {
 	switch server.Scheme {
-	case "", config.DNSUDP, config.DNSTCP:
-		return lookupStream(ctx, dialFunc, server, name, false)
+	case "", config.DNSUDP:
+		return lookupDatagram(ctx, transport.Packet, server, name)
+	case config.DNSTCP:
+		return lookupStream(ctx, transport.Dial, server, name, false)
 	case config.DNSTLS:
-		return lookupStream(ctx, dialFunc, server, name, true)
+		return lookupStream(ctx, transport.Dial, server, name, true)
 	case config.DNSHTTPS:
-		return lookupHTTPS(ctx, dialFunc, server, name)
+		return lookupHTTPS(ctx, transport.Dial, server, name)
+	case config.DNSQUIC:
+		return lookupQUIC(ctx, transport.Packet, server, name)
 	default:
 		return nil, fmt.Errorf("DNS over '%v' is not checked", server.Scheme)
 	}

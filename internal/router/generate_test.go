@@ -2,7 +2,9 @@ package router
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -717,6 +719,28 @@ func TestGenerate_Probe(t *testing.T) {
 	require.Contains(t, result.Rules, "AND,((IN-NAME,proximity-probe),(IN-USER,"+user+")),SOCKS5 1")
 	require.Equal(t, "IN-NAME,proximity-probe,REJECT", result.Rules[len(layout.Probe)])
 	require.Equal(t, make([]string, len(layout.Probe)+1), layout.Origins[:len(layout.Probe)+1])
+	require.False(t, probe.UDP)
+	require.Empty(t, layout.Sources)
+	{
+		options.ProbeSource = 61000
+		data, _, err := Generate(snapshot, nil, options)
+		require.NoError(t, err)
+		result := document{}
+		require.NoError(t, json.Unmarshal(data, &result))
+		require.True(t, result.Listeners[len(result.Listeners)-1].UDP)
+		layout := Describe(snapshot, nil, options)
+		require.Equal(t, 61000, layout.Sources[config.TargetDirect])
+		require.Equal(t, "AND,((IN-NAME,proximity-probe),(NETWORK,UDP),(SRC-PORT,61000-61007)),"+
+			"DIRECT", result.Rules[1])
+		index := slices.Index(result.Rules, "AND,((IN-NAME,proximity-probe),(IN-USER,"+
+			layout.Probe["SOCKS5 1"]+")),SOCKS5 1")
+		first := layout.Sources["SOCKS5 1"]
+		require.Equal(t, fmt.Sprintf("AND,((IN-NAME,proximity-probe),(NETWORK,UDP),"+
+			"(SRC-PORT,%v-%v)),SOCKS5 1", first, first+ProbeSourceSize-1), result.Rules[index+1])
+		require.Len(t, layout.Sources, len(layout.Probe))
+		require.Equal(t, "IN-NAME,proximity-probe,REJECT", result.Rules[2*len(layout.Probe)])
+		require.Len(t, layout.Origins, len(result.Rules))
+	}
 	{
 		data, _, err := Generate(snapshot, nil, Options{Socket: "socket"})
 		require.NoError(t, err)

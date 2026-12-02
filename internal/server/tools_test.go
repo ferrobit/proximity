@@ -359,10 +359,17 @@ func TestServer_Inspect(t *testing.T) {
 		require.Equal(t, "connection closed by the router", result.Outbounds[1].Connect.Error)
 	}
 	{
-		require.Equal(t, "DNS over 'quic' is not checked",
-			server.resolveVia(ctx, "quic://192.0.2.53#SOCKS5 1", "a.test").Error)
+		require.Equal(t, map[string]int{config.TargetDirect: probeSourceBase,
+			"SOCKS5 1": probeSourceBase + router.ProbeSourceSize}, server.layout.Sources)
 		require.Equal(t, "outbound 'Gone' is not active in the router",
 			server.resolveVia(ctx, "tcp://192.0.2.53#Gone", "a.test").Error)
+		require.Equal(t, "outbound 'Gone' is not active in the router",
+			server.checkQUIC(ctx, "Gone", "a.test:443").Error)
+		short, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
+		defer cancel()
+		require.Contains(t, server.checkQUIC(short, "SOCKS5 1", "a.test:443").Error,
+			"failed to associate UDP with '"+proxy+"'")
+		require.Nil(t, result.Outbounds[1].QUIC)
 		require.Contains(t, server.resolveVia(ctx, "bad://x", "a.test").Error, "unexpected scheme")
 	}
 	tool := filepath.Join(t.TempDir(), "ping")
@@ -373,6 +380,7 @@ func TestServer_Inspect(t *testing.T) {
 	pinged := server.pingAll(ctx, toolRequest{Host: "127.0.0.1", Port: 80, Count: 2},
 		netip.MustParseAddr("127.0.0.1"))
 	require.Equal(t, "127.0.0.1", pinged.Address)
+	require.False(t, pinged.Fake)
 	require.Equal(t, config.TargetDirect, pinged.System)
 	require.Equal(t, methodICMP, pinged.Outbounds[0].Method)
 	require.Len(t, pinged.Outbounds[0].Replies, 2)
@@ -388,6 +396,17 @@ func TestServer_Inspect(t *testing.T) {
 		pinged := server.pingAll(ctx, toolRequest{Host: "127.0.0.1", Port: 80, Count: 1},
 			netip.MustParseAddr("127.0.0.1"))
 		require.Equal(t, "ping: unreachable", pinged.Outbounds[0].Error)
+		pinged = server.pingAll(ctx, toolRequest{Host: "name.test", Port: 80, Count: 1},
+			netip.MustParseAddr("127.0.0.1"))
+		require.False(t, pinged.Fake)
+		server.options.HostNetwork = true
+		pinged = server.pingAll(ctx, toolRequest{Host: "name.test", Port: 80, Count: 1},
+			netip.MustParseAddr("127.0.0.1"))
+		require.True(t, pinged.Capture)
+		require.True(t, pinged.Fake)
+		pinged = server.pingAll(ctx, toolRequest{Host: "127.0.0.1", Port: 80, Count: 1},
+			netip.MustParseAddr("127.0.0.1"))
+		require.False(t, pinged.Fake)
 	}
 }
 

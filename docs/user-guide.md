@@ -627,9 +627,15 @@ tags next to the button.
 - **The table** — the same name and port through every active outbound and `DIRECT`:
   - **DNS of the outbound** — every DNS server that answers for the domains routed to it,
     asked through the outbound itself (`server#outbound`); an address that differs from
-    the router answer is orange. A plain server is asked over TCP, `tls://` and `https://`
-    as usual, `quic://` is not checked, `system` is the resolver of the container.
+    the router answer is orange. A plain server is asked over UDP, `quic://` over QUIC
+    (UDP too), `tcp://`, `tls://` and `https://` as usual, `system` is the resolver of the
+    container.
   - **TCP connection** — the time to connect through the outbound, or the error.
+  - **QUIC (UDP)** — for port 443 only: the time of a QUIC handshake (the transport of
+    HTTP/3) with the target through the outbound, or the error. It tells that UDP passes
+    the outbound, as QUIC sites, calls and games need. A SOCKS5 outbound without *UDP
+    relay* and an HTTP proxy carry no UDP and fail here; a site without HTTP/3 does not
+    answer (timeout).
   - The row of the outbound that carries the route is green and marked ★ *route*.
 
 ### Ping
@@ -652,6 +658,13 @@ min / average / max.
 - With host capture on, the thick edge with *clients ↗* is the way a ping of a client to
   this address takes (by the IP routes); when the route of the address goes to a proxy,
   clients' pings to it are not answered.
+- `ping <name>` on a captured host (or on a client of an inbound) gets fake-IP
+  (`198.18.x.x`) from the DNS of the capture, and mihomo answers an echo request to fake-IP
+  itself at once (*fake ping echo* in its log), past the rules: the reply comes in under a
+  millisecond even when the target or the outbound is down, and even for a name that does
+  not exist. Such a ping says nothing; ping the address, or use this tool, which resolves the
+  name through the router and pings the real address. The tool shows this note when you
+  type a name.
 
 ### Latency by stage
 

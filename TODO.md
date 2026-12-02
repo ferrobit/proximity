@@ -321,10 +321,17 @@ Found by a review of the whole project (code, tests, build, security), not by a 
     user per outbound, own DNS client (`internal/tools`), page Tools with the route path,
     the table of outbounds and the ping map. Stand `tools` (23 checks).
 
-- [ ] **Tools: UDP and QUIC are not checked**
+- [x] **Tools: UDP and QUIC are not checked**
   - DNS servers `quic://` are skipped, plain UDP servers are asked over TCP (a server
     without TCP looks broken), there is no UDP connection check (QUIC sites, games).
     mihomo's probe listener accepts UDP: add a UDP DNS query through SOCKS5 UDP associate.
+  - Done 2026-12-02: the probe listener takes UDP; SOCKS5 UDP carries no user, so every
+    outbound owns 8 local ports from 61000 on (`SRC-PORT` rule, `Layout.Sources`). A plain
+    server is asked over UDP (3 tries, 1.5 s), `quic://` over DNS over QUIC (RFC 9250,
+    `golang.org/x/net/quic`); for port 443 the address check adds a QUIC handshake
+    (HTTP/3) per outbound (column *QUIC (UDP)*). Tests `TestAssociate_Relay`,
+    `TestLookup_Transports`, `TestServer_Inspect`, `TestGenerate_Probe`.
+  - Left: the stand `tools` (needs Docker) does not check UDP yet.
 
 - [ ] **Tools: proxies answer before they connect**
   - Through SOCKS5 / HTTP the check waits 5 s for the far side to close; a slow target
@@ -523,11 +530,19 @@ document `proximity-openvpn-test-report.md`.
     address, so ping of every later address is dropped. An `ipset` built
     from the GeoIP database would check GEOIP exactly.
 
-- [ ] **Ping of a name with fake-IP**
+- [x] **Ping of a name with fake-IP**
   - Not checked: `ping <name>` when the host resolves through the DNS of
     the capture (fake-IP `198.18.x.x`). Which address does mihomo ping,
     and does the filter see the route of the domain? The stand has no DNS
     server for this yet.
+  - Done: 2026-12-02. mihomo pings nothing: an echo request to fake-IP is answered by mihomo
+    itself (`skipPingForwardingByAddr`, *using fake ping echo* in its log), the filter never
+    sees it. Checked with the real mihomo 1.19.34 in network namespaces: 0.3 ms replies with
+    the upstream link down and for `nowhere.invalid`. The ping tool marks a name with `fake`
+    and warns; the user guide explains it.
+  - Left (hypothesis, not done): make such a ping honest, for example `REJECT` of echo
+    requests to the fake range in `PROXIMITY-PING`. It would break scripts that use
+    `ping <name>` as a connectivity check, so it needs a decision.
 
 - [x] **`TestManager_OpenVPN` failed once**
   - Failed once in a full `go test -cover ./...` run on 2026-11-18 (0.98 s),

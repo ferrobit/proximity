@@ -64,6 +64,7 @@ type Options struct {
 	ProxyBind   string
 	ProbePort   int
 	ProbeSecret string
+	ProbeSource int
 	Hosts       map[string][]string
 	System      []string
 }
@@ -71,6 +72,7 @@ type Options struct {
 type Layout struct {
 	Origins []string
 	Probe   map[string]string
+	Sources map[string]int
 }
 
 type document struct {
@@ -107,6 +109,7 @@ type buildState struct {
 	cache     map[string][]dnsUpstream
 	origins   []string
 	probe     map[string]string
+	sources   map[string]int
 	providers map[string]ruleProvider
 	capture   bool
 	servers   []string
@@ -124,6 +127,7 @@ const OriginDefault = "default"
 const originInbound = "inbound:"
 const ProbeListener = "proximity-probe"
 const probeUser = "probe"
+const ProbeSourceSize = 8
 const listenLocal = "127.0.0.1"
 
 var fallbackServers = []string{"1.1.1.1", "8.8.8.8"}
@@ -143,10 +147,11 @@ func Generate(snapshot config.Config, links map[string]link.Status, options Opti
 
 // NOTE: Origins hold one entry per rule of the generated configuration, in the same order: the
 // key of the route, the inbound or the default target that produced the rule, empty for the
-// rules of the probe listener. Probe maps an outbound (or DIRECT) to its user on that listener.
+// rules of the probe listener. Probe maps an outbound (or DIRECT) to its user on that listener,
+// Sources to the first of its ProbeSourceSize local UDP ports.
 func Describe(snapshot config.Config, links map[string]link.Status, options Options) Layout {
 	state := build(snapshot, links, options)
-	return Layout{Origins: state.origins, Probe: state.probe}
+	return Layout{Origins: state.origins, Probe: state.probe, Sources: state.sources}
 }
 
 func InboundOrigin(id string) string {
@@ -228,7 +233,7 @@ func build(snapshot config.Config, links map[string]link.Status, options Options
 	state := &buildState{config: snapshot, links: links, variants: map[string][]rules.Variant{},
 		active:   map[string]bool{config.TargetDirect: true, config.TargetReject: true},
 		warnings: []string{}, cache: map[string][]dnsUpstream{}, origins: []string{},
-		probe: map[string]string{}, providers: map[string]ruleProvider{},
+		probe: map[string]string{}, sources: map[string]int{}, providers: map[string]ruleProvider{},
 		capture: options.Capture, servers: options.System}
 	settings := snapshot.Settings
 	state.document = document{MixedPort: settings.MixedPort, AllowLan: true,
@@ -330,12 +335,14 @@ func (state *buildState) buildInbounds() {
 
 // NOTE: The tools of the UI test a name or an address through one chosen outbound: a local
 // listener where every user is sent to one outbound by an IN-USER rule ahead of all routes.
+// SOCKS5 UDP of mihomo carries no user, so a UDP packet is sent to its outbound by the local
+// port it comes from: every outbound owns ProbeSourceSize ports from ProbeSource on.
 func (state *buildState) buildProbe(options Options) {
 	if options.ProbePort == 0 {
 		return
 	}
 	result := listener{Name: ProbeListener, Type: "mixed", Port: options.ProbePort,
-		Listen: listenLocal, Users: []listenerUser{}}
+		Listen: listenLocal, UDP: options.ProbeSource != 0, Users: []listenerUser{}}
 	targets := []string{config.TargetDirect}
 	for _, outbound := range state.config.Outbounds {
 		if state.active[outbound.ID] {
@@ -348,6 +355,12 @@ func (state *buildState) buildProbe(options Options) {
 		result.Users = append(result.Users, listenerUser{user, options.ProbeSecret})
 		state.addRules("", fmt.Sprintf("AND,((IN-NAME,%v),(IN-USER,%v)),%v", ProbeListener, user,
 			target))
+		if options.ProbeSource != 0 {
+			first := options.ProbeSource + index*ProbeSourceSize
+			state.sources[target] = first
+			state.addRules("", fmt.Sprintf("AND,((IN-NAME,%v),(NETWORK,UDP),(SRC-PORT,%v-%v)),%v",
+				ProbeListener, first, first+ProbeSourceSize-1, target))
+		}
 	}
 	state.addRules("", "IN-NAME,"+ProbeListener+","+config.TargetReject)
 	state.document.Listeners = append(state.document.Listeners, result)

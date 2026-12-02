@@ -604,8 +604,8 @@ func (server *Server) synchronize() {
 	}
 	options := router.Options{Socket: server.mihomo.Socket(), ProxyBind: server.options.ProxyBind,
 		Capture:   server.options.HostNetwork && snapshot.Settings.Capture,
-		ProbePort: server.probe.port, ProbeSecret: server.probe.secret, Hosts: hosts,
-		System: system}
+		ProbePort: server.probe.port, ProbeSecret: server.probe.secret,
+		ProbeSource: probeSourceBase, Hosts: hosts, System: system}
 	data, warnings, err := router.Generate(generated, links, options)
 	if err == nil && running {
 		err = server.mihomo.Apply(data)

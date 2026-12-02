@@ -4,7 +4,8 @@
     <h3 class="pane-subtitle"><AimOutlined /> Address check</h3>
     <a-card size="small" class="tool-card lookup-card">
       <p class="muted intro">A name or an address goes through the router like a real connection: which route takes it, which way it
-        leaves, and what every outbound gets for it — the answers of its DNS servers and a TCP connection through it.</p>
+        leaves, and what every outbound gets for it — the answers of its DNS servers, a TCP connection through it and, for port 443,
+        a QUIC handshake (UDP).</p>
       <form class="tool-form" @submit.prevent="lookup">
         <a-input v-model:value="lookupForm.host" class="host-input" placeholder="example.com, 10.0.0.5:22 or https://host/path" allow-clear>
           <template #prefix><GlobalOutlined class="muted" /></template>
@@ -46,7 +47,7 @@
           <a-tag v-for="address in checked.addresses" :key="address" class="mono">{{ address }}</a-tag>
           <span v-if="checked.problem" class="bad">{{ checked.problem }}</span>
         </div>
-        <a-table :columns="lookupColumns" :data-source="checked.outbounds" row-key="id" size="small" :pagination="false"
+        <a-table :columns="checkedColumns" :data-source="checked.outbounds" row-key="id" size="small" :pagination="false"
           :row-class-name="(record) => record.id === checked.route.target || checked.route.chain.includes(record.id) ? 'chosen-row' : ''">
           <template #bodyCell="{ column, record }">
             <template v-if="column.key === 'id'">
@@ -76,10 +77,15 @@
               </div>
               <span v-else class="bad"><CloseCircleFilled /> {{ record.connect.error }}</span>
             </template>
+            <template v-else-if="column.key === 'quic'">
+              <span v-if="!record.quic.error" class="good"><CheckCircleFilled /> {{ ms(record.quic.latency) }}</span>
+              <span v-else class="bad"><CloseCircleFilled /> {{ record.quic.error }}</span>
+            </template>
           </template>
         </a-table>
-        <p class="muted note">Orange addresses differ from the router answer. A server without a scheme is asked over TCP through
-          its outbound; the outbound marked <StarFilled /> carries the connection of the route.</p>
+        <p class="muted note">Orange addresses differ from the router answer. A server without a scheme is asked over UDP, as
+          <span class="mono">quic://</span> servers are, through its outbound; the outbound marked <StarFilled /> carries the
+          connection of the route.</p>
       </template>
     </a-card>
 
@@ -107,6 +113,9 @@
           <span v-else-if="pinged.capture && pinged.blocked">clients' pings to this address are answered by nobody: its route goes to a proxy</span>
           <span v-else>host capture is off: clients' pings do not pass Proximity</span>
         </div>
+        <a-alert v-if="pinged.fake" type="warning" show-icon class="fake-alert"
+          :message="`ping ${pinged.host} on a captured client is answered by mihomo itself`"
+          description="The DNS of the capture gives the client a fake address (198.18.x.x), and mihomo answers a ping to it at once, even when the target is down. Such a reply says nothing: ping the address, as this tool does." />
         <a-table :columns="pingColumns" :data-source="pingRows" row-key="id" size="small" :pagination="false" class="ping-table">
           <template #bodyCell="{ column, record }">
             <template v-if="column.key === 'id'"><b>{{ record.id }}</b><span class="muted method">{{ record.method.toUpperCase() }}</span></template>
@@ -245,6 +254,8 @@ const recent = ref(readRecent())
 const timingTableRows = computed(() => timingRows(timed.value))
 const longestStages = computed(() => Math.max(1, ...timingTableRows.value.filter((row) => row.ok).map(stageSum)))
 
+const checkedColumns = computed(() => (checked.value?.outbounds || []).some((item) => item.quic)
+  ? [...lookupColumns, { title: 'QUIC (UDP)', key: 'quic', width: 240 }] : lookupColumns)
 const slowest = computed(() => Math.max(1, ...(checked.value?.outbounds || []).map((item) => item.connect.error ? 0 : item.connect.latency)))
 const pingRows = computed(() => (pinged.value?.outbounds || []).map((item) => {
   const times = item.replies.map((reply) => reply.time)
@@ -363,6 +374,7 @@ async function measure() {
 .method { margin-left: 8px; }
 .latency-bar { height: 8px; border-radius: 0 4px 4px 0; background: #2a78d6; max-width: 150px; flex: none; }
 .note { margin: 8px 0 0; font-size: 12px; }
+.fake-alert { margin-bottom: 12px; }
 .ping-legend { display: flex; flex-wrap: wrap; gap: 16px; margin: 8px 0 12px; font-size: 12px; }
 .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
 .swatch.good { background: #1baf7a; }
