@@ -70,6 +70,17 @@ type openvpnAcceptor struct {
 	ready     chan struct{}
 	reason    string
 	state     authState
+	noise     noiseFilter
+}
+
+type noiseFilter struct {
+	pending string
+	sources map[string]noiseSource
+}
+
+type noiseSource struct {
+	since time.Time
+	count int
 }
 
 const InboundDNS = "198.18.0.2"
@@ -96,9 +107,16 @@ const tokenBlock = "OpenVPN auth-token server key"
 const tokenLabel = "proximity auth-token "
 const sessionVariable = "session_state"
 const clientIDField = 10
+const noisePrefix = "tls-crypt unwrap error:"
+const noiseWindow = time.Minute
+const noiseLifetime = 10 * noiseWindow
+const peerInfoMarker = " peer info: "
 
 var commonNamePattern = regexp.MustCompile(`^[A-Za-z0-9_.@-]{1,64}$`)
 var sessionStates = []string{"Authenticated", "AuthenticatedEmptyUser"}
+var noisePattern = regexp.MustCompile(`^TLS Error: (?:tls-crypt unwrapping failed|incoming packet ` +
+	`authentication failed|cannot locate HMAC in incoming packet) from \[AF_INET6?\](.+):\d+$`)
+var peerInfoKept = regexp.MustCompile(` peer info: IV_(?:VER|PLAT)=`)
 
 func ClientConfig(inbound config.Inbound, options ExportOptions) (string, error) {
 	server := inbound.OpenVPN
@@ -666,7 +684,16 @@ func (acceptor *openvpnAcceptor) output(line string) {
 		(strings.HasPrefix(line, managementPrefix) && !strings.HasPrefix(line, managementKill)) {
 		return
 	}
-	if acceptor.runner.logf("%v", line); strings.Contains(line, pinMarker) {
+	lines := []string{line}
+	acceptor.mutex.Lock()
+	if !acceptor.runner.inbound.Verbose {
+		lines = acceptor.noise.pass(line, time.Now())
+	}
+	acceptor.mutex.Unlock()
+	for _, item := range lines {
+		acceptor.runner.logf("%v", item)
+	}
+	if strings.Contains(line, pinMarker) {
 		acceptor.runner.logf("client certificate is rejected: it is not the current client " +
 			"certificate of this inbound, export the client configuration again")
 	}
@@ -714,4 +741,56 @@ func (acceptor *openvpnAcceptor) manage(text string) ([]string, error) {
 		}
 	}
 	return nil, fmt.Errorf("response to command '%v' is incomplete", text)
+}
+
+// NOTE: A client with an old configuration or a scanner sends packets that fail tls-crypt every
+// few seconds: the first failure of an address is logged, the next ones are counted for a
+// minute, so they do not push the real events out of the log. Only a verbose inbound logs all.
+func (filter *noiseFilter) pass(line string, now time.Time) []string {
+	if strings.HasPrefix(line, noisePrefix) {
+		result := filter.flush()
+		filter.pending = line
+		return result
+	} else if strings.Contains(line, peerInfoMarker) && !peerInfoKept.MatchString(line) {
+		return filter.flush()
+	}
+	match := noisePattern.FindStringSubmatch(line)
+	if match == nil {
+		return append(filter.flush(), line)
+	}
+	address := match[1]
+	source, found := filter.sources[address]
+	if found && now.Sub(source.since) < noiseWindow {
+		source.count++
+		filter.sources[address], filter.pending = source, ""
+		return nil
+	}
+	result := append(filter.flush(), line)
+	if !found {
+		result = append(result, fmt.Sprintf("further failed packets from %v are counted for %v: "+
+			"a client with an old configuration (export it again) or a scanner", address,
+			noiseWindow))
+	} else if source.count != 0 {
+		result = append(result, fmt.Sprintf("%v more failed packets from %v since %v",
+			source.count, address, source.since.Format(time.TimeOnly)))
+	}
+	if filter.sources == nil {
+		filter.sources = map[string]noiseSource{}
+	}
+	for name, item := range filter.sources {
+		if now.Sub(item.since) >= noiseLifetime {
+			delete(filter.sources, name)
+		}
+	}
+	filter.sources[address] = noiseSource{since: now}
+	return result
+}
+
+func (filter *noiseFilter) flush() []string {
+	if filter.pending == "" {
+		return nil
+	}
+	result := []string{filter.pending}
+	filter.pending = ""
+	return result
 }

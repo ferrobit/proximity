@@ -1906,6 +1906,40 @@ func TestNewManager_Problems(t *testing.T) {
 	}
 }
 
+func TestNoiseFilter_Pass(t *testing.T) {
+	filter, now := noiseFilter{}, time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
+	unwrap := "tls-crypt unwrap error: packet authentication failed"
+	failed := "TLS Error: tls-crypt unwrapping failed from [AF_INET]10.9.0.2:38504"
+	require.Empty(t, filter.pass(unwrap, now))
+	require.Equal(t, []string{unwrap, failed, "further failed packets from 10.9.0.2 are counted " +
+		"for 1m0s: a client with an old configuration (export it again) or a scanner"},
+		filter.pass(failed, now))
+	for index := range 3 {
+		require.Empty(t, filter.pass(unwrap, now.Add(time.Duration(index+1)*time.Second)))
+		require.Empty(t, filter.pass(failed, now.Add(time.Duration(index+1)*time.Second)))
+	}
+	require.Empty(t, filter.pass(unwrap, now))
+	require.Equal(t, []string{unwrap, "Initialization Sequence Completed"},
+		filter.pass("Initialization Sequence Completed", now))
+	require.Equal(t, []string{failed, "3 more failed packets from 10.9.0.2 since 10:00:00"},
+		filter.pass(failed, now.Add(time.Minute)))
+	require.Equal(t, []string{failed}, filter.pass(failed, now.Add(3*time.Minute)))
+	{
+		other := "TLS Error: cannot locate HMAC in incoming packet from [AF_INET6]fd00::5:1194"
+		require.Len(t, filter.pass(other, now.Add(20*time.Minute)), 2)
+		require.Empty(t, filter.pass(other, now.Add(20*time.Minute)))
+		require.NotContains(t, filter.sources, "10.9.0.2")
+		require.Contains(t, filter.sources, "fd00::5")
+	}
+	{
+		require.Empty(t, filter.pass("10.9.0.2:33409 peer info: IV_NCP=2", now))
+		require.Equal(t, []string{"10.9.0.2:33409 peer info: IV_VER=2.6.19"},
+			filter.pass("10.9.0.2:33409 peer info: IV_VER=2.6.19", now))
+		require.Empty(t, filter.pass(unwrap, now))
+		require.Equal(t, []string{unwrap}, filter.pass("10.9.0.2:1 peer info: IV_PROTO=990", now))
+	}
+}
+
 func TestOpenJournal_Problems(t *testing.T) {
 	directory := t.TempDir()
 	blocker := writeScript(t, directory, "file", "x")
