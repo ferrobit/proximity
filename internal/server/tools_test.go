@@ -3,6 +3,7 @@ package server
 import (
 	"bufio"
 	"context"
+	"crypto/tls"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
@@ -229,14 +230,31 @@ func TestServer_Trial(t *testing.T) {
 	server := makeServer(t)
 	good := "[TCP] 127.0.0.1:%v --> %v match DomainSuffix(good.test) using Fallback 1[SOCKS5 1]"
 	bad := "[TCP] dial HOST 1 (match Match/) 127.0.0.1:%v --> %v error: connect: refused"
+	keys := httptest.NewUnstartedServer(nil)
+	keys.StartTLS()
+	certificate := keys.TLS.Certificates[0]
+	keys.Close()
 	proxy := startFakeProxy(t, func(target string, port int, connection net.Conn) {
 		switch target {
-		case "good.test:80", "kept.test:80":
+		case "good.test:80", "kept.test:22":
 			server.observe(fmt.Sprintf(good, port, target))
 			_, _ = io.Copy(io.Discard, connection)
-		case "closing.test:80":
+		case "closing.test:22":
 			server.observe(fmt.Sprintf(good, port, target))
 			time.Sleep(100 * time.Millisecond)
+		case "web.test:80", "mute.test:80":
+			server.observe(fmt.Sprintf(good, port, target))
+			if request, err := http.ReadRequest(bufio.NewReader(connection)); err == nil &&
+				request.Method == http.MethodHead && target == "web.test:80" {
+				_, _ = connection.Write([]byte("HTTP/1.1 204 No Content\r\n\r\n"))
+			}
+		case "secure.test:443", "alert.test:443":
+			server.observe(fmt.Sprintf(good, port, target))
+			settings := &tls.Config{}
+			if target == "secure.test:443" {
+				settings.Certificates = []tls.Certificate{certificate}
+			}
+			_ = tls.Server(connection, settings).Handshake()
 		case "bad.test:80":
 			server.observe(fmt.Sprintf(bad, port, target))
 		case "slow.test:80":
@@ -256,12 +274,24 @@ func TestServer_Trial(t *testing.T) {
 	require.Equal(t, "Match", result.rule)
 	result = server.trial(ctx, proxy, "", "silent.test:80", none)
 	require.EqualError(t, result.err, "connection closed by the router")
-	result = server.trial(ctx, proxy, "", "closing.test:80", settle)
+	result = server.trial(ctx, proxy, "", "closing.test:22", settle)
 	require.EqualError(t, result.err, "closed by the far side: the proxy could not reach the target")
 	require.True(t, result.proxied)
-	result = server.trial(ctx, proxy, "", "kept.test:80", settle)
+	result = server.trial(ctx, proxy, "", "kept.test:22", settle)
 	require.NoError(t, result.err)
 	require.True(t, result.proxied)
+	for _, target := range []string{"web.test:80", "secure.test:443", "alert.test:443"} {
+		result = server.trial(ctx, proxy, "", target, settle)
+		require.NoError(t, result.err, target)
+		require.False(t, result.proxied, target)
+		require.Positive(t, result.elapsed, target)
+	}
+	{
+		result = server.trial(ctx, proxy, "", "mute.test:80", settle)
+		require.ErrorContains(t, result.err, "target did not answer through the proxy: "+
+			"failed to read answer of 'mute.test:80'")
+		require.False(t, result.proxied)
+	}
 	{
 		ctx, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
 		defer cancel()
@@ -297,6 +327,9 @@ func TestServer_Inspect(t *testing.T) {
 		switch target {
 		case "good.test:80":
 			server.observe(fmt.Sprintf(good, port, target))
+			if _, err := http.ReadRequest(bufio.NewReader(connection)); err == nil {
+				_, _ = connection.Write([]byte("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n"))
+			}
 			_, _ = io.Copy(io.Discard, connection)
 		case "192.0.2.53:53":
 			for {
@@ -336,7 +369,7 @@ func TestServer_Inspect(t *testing.T) {
 	result := server.inspect(ctx, toolRequest{Host: "good.test", Port: 80})
 	require.Equal(t, "DomainSuffix(good.test)", result.Route.Rule)
 	require.Equal(t, "SOCKS5 1", result.Route.Target)
-	require.True(t, result.Route.Proxied)
+	require.False(t, result.Route.Proxied)
 	require.Empty(t, result.Route.Error)
 	require.NotEmpty(t, result.Problem)
 	require.Len(t, result.Outbounds, 2)
@@ -349,7 +382,7 @@ func TestServer_Inspect(t *testing.T) {
 	require.False(t, direct.Connect.Proxied)
 	require.Equal(t, []resolverCheck{{Server: "tcp://192.0.2.53#SOCKS5 1",
 		Addresses: []string{"192.0.2.7"}, Latency: socks.Resolvers[0].Latency}}, socks.Resolvers)
-	require.True(t, socks.Connect.Proxied)
+	require.False(t, socks.Connect.Proxied)
 	require.Empty(t, socks.Connect.Error)
 	{
 		result := server.inspect(ctx, toolRequest{Host: "127.0.0.1", Port: 80})

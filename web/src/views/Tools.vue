@@ -71,7 +71,7 @@
               <div v-if="!record.connect.error" class="latency">
                 <div class="latency-bar" :style="{ width: `${barWidth(record.connect.latency)}px` }" />
                 <span>{{ ms(record.connect.latency) }}</span>
-                <a-tooltip v-if="record.connect.proxied" title="The proxy accepted the connection and kept it open for 5 seconds (a mihomo exit retries a failed dial for about 3 seconds); it may still fail to reach the target later">
+                <a-tooltip v-if="record.connect.proxied" title="The proxy accepted the connection and kept it open for 5 seconds (a mihomo exit retries a failed dial for about 3 seconds); it may still fail to reach the target later. Ports 80 and 443 get a real request instead">
                   <span class="muted">accepted by the proxy</span>
                 </a-tooltip>
               </div>

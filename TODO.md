@@ -333,10 +333,15 @@ Found by a review of the whole project (code, tests, build, security), not by a 
     `TestLookup_Transports`, `TestServer_Inspect`, `TestGenerate_Probe`.
   - Left: the stand `tools` (needs Docker) does not check UDP yet.
 
-- [ ] **Tools: proxies answer before they connect**
+- [x] **Tools: proxies answer before they connect**
   - Through SOCKS5 / HTTP the check waits 5 s for the far side to close; a slow target
     (a timeout longer than 5 s) still looks *accepted*. An HTTP request for ports 80 / 443
     (a real answer) would give a true result there.
+  - Done 2026-12-02: through a SOCKS5 / HTTP exit port 80 gets `HEAD /`, port 443 a TLS
+    handshake (no certificate check, a TLS alert is an answer too); the time runs until
+    the target answers and there is no 5 s wait. Other ports keep the 5 s wait. Covers the
+    address check, the route and TCP ping. Tests `TestAnswer_Requests`,
+    `TestServer_Trial`, `TestServer_Inspect`.
 
 - [x] **Tools: log stream lags after a reload**
   - The first check after a configuration reload often finds its connection only through

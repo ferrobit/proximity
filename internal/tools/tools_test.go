@@ -281,6 +281,58 @@ func makeServer(t *testing.T, text string) config.DNSServer {
 	return result
 }
 
+func TestAnswer_Requests(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	require.True(t, Answers("a.test:80"))
+	require.True(t, Answers("[2001:db8::1]:443"))
+	require.False(t, Answers("a.test:22"))
+	require.False(t, Answers("a.test"))
+	{
+		client, server := net.Pipe()
+		defer client.Close()
+		go func() {
+			reader := bufio.NewReader(server)
+			if request, err := http.ReadRequest(reader); err == nil && request.Host == "a.test" {
+				_, _ = server.Write([]byte("HTTP/1.1 301 Moved\r\nContent-Length: 0\r\n\r\n"))
+			}
+			server.Close()
+		}()
+		require.NoError(t, Answer(ctx, client, bufio.NewReader(client), "a.test:80"))
+	}
+	{
+		client, server := net.Pipe()
+		defer client.Close()
+		go func() {
+			_, _ = bufio.NewReader(server).ReadString('\n')
+			server.Close()
+		}()
+		require.ErrorContains(t, Answer(ctx, client, bufio.NewReader(client), "a.test:80"),
+			"failed to read answer of 'a.test:80'")
+		require.ErrorContains(t, Answer(ctx, client, bufio.NewReader(client), "a.test:80"),
+			"failed to send request to 'a.test:80'")
+	}
+	{
+		client, server := net.Pipe()
+		defer client.Close()
+		go func() {
+			_, _ = io.Copy(io.Discard, server)
+		}()
+		go func() {
+			_, _ = server.Write([]byte("SSH-2.0-OpenSSH\r\n"))
+		}()
+		require.ErrorContains(t, Answer(ctx, client, bufio.NewReader(client), "a.test:443"),
+			"failed to start TLS with 'a.test:443'")
+	}
+	{
+		client, _ := net.Pipe()
+		require.EqualError(t, Answer(ctx, client, bufio.NewReader(client), "a.test:22"),
+			"no request for port '22'")
+		require.ErrorContains(t, Answer(ctx, client, bufio.NewReader(client), "a.test"),
+			`cannot parse "a.test" as target`)
+	}
+}
+
 func TestAssociate_Relay(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

@@ -52,6 +52,9 @@ const headerSize = 12
 const maxLabel = 63
 const maxMessage = 65535
 const dnsMedia = "application/dns-message"
+const answerTLS = "443"
+const answerHTTP = "80"
+const remoteAlert = "remote error"
 const userAgent = "proximity"
 const maxBody = 64 << 20
 
@@ -98,6 +101,46 @@ func Tunnel(ctx context.Context, connection net.Conn, target string,
 		return nil, fmt.Errorf("unexpected answer of proxy (%v)", response.StatusCode)
 	}
 	return &bufferedConn{Conn: connection, reader: reader}, nil
+}
+
+// NOTE: A proxy answers CONNECT before it reaches the target, a real request tells that the
+// target answers: port 443 gets a TLS handshake (the certificate is not checked, an alert is an
+// answer too), port 80 an HTTP HEAD request. Other ports have no request to send.
+func Answer(ctx context.Context, connection net.Conn, reader *bufio.Reader, target string) error {
+	host, port, err := net.SplitHostPort(target)
+	if err != nil {
+		return fmt.Errorf("cannot parse %q as target: %w", target, err)
+	} else if deadline, ok := ctx.Deadline(); ok {
+		_ = connection.SetDeadline(deadline)
+	}
+	stream := &bufferedConn{Conn: connection, reader: reader}
+	switch port {
+	case answerTLS:
+		var remote *net.OpError
+		client := tls.Client(stream, &tls.Config{ServerName: host, InsecureSkipVerify: true})
+		if err = client.HandshakeContext(ctx); err != nil && (!errors.As(err, &remote) ||
+			remote.Op != remoteAlert) {
+			return fmt.Errorf("failed to start TLS with '%v': %w", target, err)
+		}
+		return nil
+	case answerHTTP:
+		if _, err = fmt.Fprintf(stream, "HEAD / HTTP/1.1\r\nHost: %v\r\nConnection: close\r\n\r\n",
+			host); err != nil {
+			return fmt.Errorf("failed to send request to '%v': %w", target, err)
+		} else if response, err := http.ReadResponse(reader, nil); err != nil {
+			return fmt.Errorf("failed to read answer of '%v': %w", target, err)
+		} else {
+			response.Body.Close()
+		}
+		return nil
+	default:
+		return fmt.Errorf("no request for port '%v'", port)
+	}
+}
+
+func Answers(target string) bool {
+	_, port, _ := net.SplitHostPort(target)
+	return port == answerTLS || port == answerHTTP
 }
 
 func ProxyDial(proxy string, user string, password string) DialFunc {

@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"os"
 	"os/exec"
 	"regexp"
 	"slices"
@@ -363,8 +364,9 @@ func (server *Server) observe(line string) {
 // NOTE: A test connection asks the router to connect to the target and waits for its log line:
 // mihomo answers CONNECT at once and dials afterwards, the line tells the rule, the chain and
 // whether the dial succeeded. The log stream can lag behind a reload, so an open connection in
-// /connections also counts. A proxy may accept before it reaches the target: settle is how
-// long to wait for the far side to close such a connection.
+// /connections also counts. A proxy may accept before it reaches the target: on ports 80 and
+// 443 a real request asks the target (the time runs until it answers), on other ports settle
+// is how long to wait for the far side to close such a connection.
 func (server *Server) trial(ctx context.Context, proxy string, user string, target string,
 	settle func(chain []string) time.Duration) trialResult {
 	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
@@ -388,13 +390,18 @@ func (server *Server) trial(ctx context.Context, proxy string, user string, targ
 		result.err = fmt.Errorf("failed to send request to router: %w", err)
 		return result
 	}
+	reader, answered := bufio.NewReader(connection), make(chan struct{})
+	var watched error
 	go func() {
-		reader := bufio.NewReader(connection)
-		if response, err := http.ReadResponse(reader, nil); err == nil &&
-			response.StatusCode == http.StatusOK {
-			_, _ = reader.ReadByte()
+		defer close(closed)
+		if response, err := http.ReadResponse(reader, nil); err != nil {
+			watched = err
+		} else if response.StatusCode != http.StatusOK {
+			watched = fmt.Errorf("unexpected answer of router (%v)", response.StatusCode)
+		} else {
+			close(answered)
+			_, watched = reader.Peek(1)
 		}
-		close(closed)
 	}()
 	ticker := time.NewTicker(connectionPoll)
 	defer ticker.Stop()
@@ -417,7 +424,9 @@ func (server *Server) trial(ctx context.Context, proxy string, user string, targ
 			return result
 		}
 	}
-	if wait := settle(result.chain); result.err == nil && wait > 0 {
+	if wait := settle(result.chain); result.err != nil || wait == 0 {
+		return result
+	} else if !tools.Answers(target) {
 		result.proxied = true
 		select {
 		case <-closed:
@@ -425,6 +434,21 @@ func (server *Server) trial(ctx context.Context, proxy string, user string, targ
 		case <-time.After(wait):
 		case <-ctx.Done():
 		}
+		return result
+	}
+	select {
+	case <-answered:
+	case <-closed:
+	case <-ctx.Done():
+	}
+	_ = connection.SetReadDeadline(time.Now())
+	<-closed
+	if watched != nil && !errors.Is(watched, os.ErrDeadlineExceeded) {
+		result.err = errors.New("closed by the far side: the proxy could not reach the target")
+	} else if err = tools.Answer(ctx, connection, reader, target); err != nil {
+		result.err = fmt.Errorf("target did not answer through the proxy: %w", err)
+	} else {
+		result.elapsed = time.Since(started)
 	}
 	return result
 }

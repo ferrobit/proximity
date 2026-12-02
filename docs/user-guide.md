@@ -619,9 +619,12 @@ tags next to the button.
   application would: the route that took it (with the matched rule, e.g.
   `DomainSuffix(corp.example)`), the fallback and the outbound that carried it, and the
   result: *connected in N ms* or the error of the router (refused, timeout, no DNS answer).
-  Through a SOCKS5 or HTTP outbound the result is *accepted by the proxy*: a proxy says
-  "connected" before it reaches the target, so the check keeps the connection open for 5
-  seconds and reports an error when the far side closes it in that time.
+  A SOCKS5 or HTTP proxy says "connected" before it reaches the target, so through such
+  an outbound the check asks the target itself: port 80 gets an HTTP `HEAD` request, port
+  443 a TLS handshake, and the time runs until the target answers (any answer counts,
+  the certificate is not checked). On other ports there is nothing to ask: the result is
+  *accepted by the proxy*, the check keeps the connection open for 5 seconds and reports
+  an error when the far side closes it in that time.
 - **Router DNS answer** — what the router resolves the name to with its own DNS servers
   (the DNS of the route, see [DNS](architecture.md#dns)).
 - **The table** — the same name and port through every active outbound and `DIRECT`:
@@ -654,7 +657,8 @@ min / average / max.
   the outbound (its table) or its interface, so it leaves exactly where the outbound sends
   traffic.
 - **TCP** through SOCKS5 and HTTP outbounds: a proxy does not carry ICMP, so every request
-  is a timed TCP connection to the chosen port (*accepted by the proxy*, as above).
+  is a timed TCP connection to the chosen port (on ports 80 and 443 until the target
+  answers, on other ports *accepted by the proxy*, as above).
 - With host capture on, the thick edge with *clients ↗* is the way a ping of a client to
   this address takes (by the IP routes); when the route of the address goes to a proxy,
   clients' pings to it are not answered.
