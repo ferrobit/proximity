@@ -590,8 +590,9 @@ timeout.
 
 ## Tools
 
-Two checks for the question "which outbound does this need?". They are open to Operators
-and Administrators and need a running router; both make real connections.
+Three checks for the questions "which outbound does this need?" and "where is the time
+lost?". They are open to Operators and Administrators and need a running router; all make
+real connections.
 
 ### Address check
 
@@ -638,6 +639,34 @@ min / average / max.
 - With host capture on, the thick edge with *clients ↗* is the way a ping of a client to
   this address takes (by the IP routes); when the route of the address goes to a proxy,
   clients' pings to it are not answered.
+
+### Latency by stage
+
+![Latency by stage](images/tools-timing.png)
+
+Type a URL (without a scheme it is `https://`), choose the number of requests (1, 3, 5
+or 10) and press **Measure**. A `GET` request goes through the proxy port as a client's
+(the row *Route*, with the matched rule and the chain) and through `DIRECT` and every
+active outbound; the requests of one way go one after another, the ways at the same time.
+
+- **Router DNS answer** — the addresses and the time of the router DNS. It is asked first
+  and stays in the cache of the router, so the requests below do not wait for DNS again.
+- **Connect** — from the request to the moment the router has its connection to the target
+  (the start of the connection in mihomo). Through a SOCKS5 or HTTP outbound this includes
+  the far proxy reaching the target; through a tunnel, the way through the tunnel. *—*:
+  the router did not report the connection and its time is in the next stage.
+- **TLS** — the TLS handshake with the target (zero for `http://`).
+- **Wait** — from the request to the first byte of the answer: the work of the server.
+- **Transfer** — the rest of the answer (at most 64 MiB is read).
+- **Total**, with min … max over the runs, and the answer: status, size, failed runs.
+
+Every stage shows the median of the runs, the bar draws them to scale. The server must
+have a certificate that the container trusts (`SSL_CERT_FILE` adds an own CA).
+
+Reading it: a slow **Connect** on one outbound only is the way out (a far proxy, a
+tunnel); a slow **Wait** everywhere is the server; the *Route* row much slower than the
+outbound it uses points at the router itself. A repeatable benchmark against `curl`
+is the stand `latency` ([development](development.md)).
 
 ## Settings
 

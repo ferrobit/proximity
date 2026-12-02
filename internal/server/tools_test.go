@@ -4,14 +4,19 @@ import (
 	"bufio"
 	"context"
 	"encoding/binary"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/netip"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -19,6 +24,7 @@ import (
 
 	"proximity/internal/config"
 	"proximity/internal/link"
+	"proximity/internal/router"
 	"proximity/internal/tools"
 )
 
@@ -65,6 +71,128 @@ func TestParseTrial_Lines(t *testing.T) {
 	require.Equal(t, "Match", readableRule("Match/"))
 	require.Equal(t, "Odd", readableRule("Odd"))
 	require.Equal(t, "", parseTrial("unrelated", 0).rule)
+}
+
+func TestServer_Timing(t *testing.T) {
+	server := makeServer(t)
+	admin := login(t, server, "admin", "secret123")
+	code, body, _ := call(t, server, admin, http.MethodPost, "/api/outbounds", config.Outbound{
+		Type: config.TypeSocks5, Enabled: true, Socks5: &config.Socks5Options{Server: "127.0.0.1",
+			Port: 1080}})
+	require.Equal(t, http.StatusOK, code, body)
+	code, body, _ = call(t, server, admin, http.MethodPost, "/api/tools/timing",
+		timingRequest{URL: "ftp://a.test"})
+	require.Equal(t, http.StatusBadRequest, code)
+	require.Equal(t, "unexpected scheme 'ftp'", body["error"])
+	code, body, _ = call(t, server, admin, http.MethodPost, "/api/tools/timing",
+		timingRequest{URL: "a.test"})
+	require.Equal(t, http.StatusConflict, code)
+	require.Equal(t, "router is not running", body["error"])
+	backend := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter,
+		request *http.Request) {
+		time.Sleep(30 * time.Millisecond)
+		_, _ = io.WriteString(writer, "hello")
+	}))
+	defer backend.Close()
+	mutex, open := sync.Mutex{}, map[int]router.Connection{}
+	proxy := startFakeProxy(t, func(target string, port int, connection net.Conn) {
+		if strings.HasPrefix(target, "gone.test") {
+			return
+		} else if strings.HasPrefix(target, "refused.test") {
+			server.observe(fmt.Sprintf("[TCP] dial DIRECT (match Match/) 127.0.0.1:%v --> %v "+
+				"error: connect: connection refused", port, target))
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+		remote, err := net.Dial("tcp", target)
+		if err != nil {
+			return
+		}
+		defer remote.Close()
+		mutex.Lock()
+		open[port] = router.Connection{ID: strconv.Itoa(port), Rule: "DomainSuffix",
+			Payload: "localhost", Chains: []string{"SOCKS5 1", "Fallback 1"}, Start: time.Now(),
+			Metadata: router.Metadata{SourcePort: strconv.Itoa(port)}}
+		mutex.Unlock()
+		go func() {
+			_, _ = io.Copy(remote, connection)
+		}()
+		_, _ = io.Copy(connection, remote)
+	})
+	listener, err := net.Listen("unix", server.mihomo.Socket())
+	require.NoError(t, err)
+	controller := http.Server{Handler: http.HandlerFunc(func(writer http.ResponseWriter,
+		request *http.Request) {
+		mutex.Lock()
+		defer mutex.Unlock()
+		if request.URL.Path == "/dns/query" {
+			_, _ = io.WriteString(writer, `{"Status":0,"Answer":[{"type":1,"data":"127.0.0.1"}]}`)
+			return
+		}
+		result := router.Connections{Items: []router.Connection{}}
+		for _, connection := range open {
+			result.Items = append(result.Items, connection)
+		}
+		_ = json.NewEncoder(writer).Encode(result)
+	})}
+	go func() { _ = controller.Serve(listener) }()
+	defer controller.Close()
+	_, text, err := net.SplitHostPort(proxy)
+	require.NoError(t, err)
+	port, err := strconv.Atoi(text)
+	require.NoError(t, err)
+	require.NoError(t, server.store.Update(func(config *config.Config) error {
+		config.Settings.MixedPort, config.Settings.BindAddress = port, "127.0.0.1"
+		return nil
+	}))
+	server.mutex.Lock()
+	server.running, server.probe.port = false, port
+	server.mutex.Unlock()
+	server.synchronize()
+	ctx := context.Background()
+	_, backendPort, err := net.SplitHostPort(backend.Listener.Addr().String())
+	require.NoError(t, err)
+	request := timingRequest{URL: "http://localhost:" + backendPort, Count: 2}
+	address, err := request.normalize()
+	require.NoError(t, err)
+	result := server.measure(ctx, address, request.Count)
+	require.Equal(t, "http://localhost:"+backendPort+"/", result.URL)
+	require.Equal(t, []string{"127.0.0.1"}, result.Addresses)
+	require.Positive(t, result.DNS)
+	require.Equal(t, "DomainSuffix(localhost)", result.Route.Rule)
+	require.Equal(t, []string{"Fallback 1", "SOCKS5 1"}, result.Route.Chain)
+	require.Equal(t, "Fallback 1", result.Route.Target)
+	require.Len(t, result.Route.Runs, 2)
+	require.Len(t, result.Outbounds, 2)
+	for _, runs := range [][]stageTiming{result.Route.Runs, result.Outbounds[0].Runs,
+		result.Outbounds[1].Runs} {
+		for _, run := range runs {
+			require.Empty(t, run.Error)
+			require.True(t, run.Dialed)
+			require.GreaterOrEqual(t, run.Connect, 15.0)
+			require.GreaterOrEqual(t, run.Wait, 25.0)
+			require.Zero(t, run.TLS)
+			require.Equal(t, http.StatusOK, run.Status)
+			require.Equal(t, int64(5), run.Size)
+			require.InDelta(t, run.Total, run.Connect+run.Wait+run.Transfer, 0.01)
+		}
+	}
+	{
+		address, err := url.Parse("http://gone.test/")
+		require.NoError(t, err)
+		run, connection := server.timeRun(ctx, proxy, "", address)
+		require.Contains(t, run.Error, "failed to read answer of 'gone.test'")
+		require.Empty(t, connection.ID)
+		address, err = url.Parse("http://refused.test/")
+		require.NoError(t, err)
+		run, _ = server.timeRun(ctx, proxy, "", address)
+		require.Equal(t, "connect: connection refused", run.Error)
+		run, _ = server.timeRun(ctx, "127.0.0.1:1", "", address)
+		require.Contains(t, run.Error, "failed to connect to router '127.0.0.1:1'")
+		result := server.timeOutbound(ctx, config.Outbound{ID: "Gone"}, nil, address, 1)
+		require.Equal(t, "outbound 'Gone' is not active in the router", result.Error)
+		require.Empty(t, result.Runs)
+	}
 }
 
 func TestServer_Tools(t *testing.T) {
@@ -263,6 +391,19 @@ func TestServer_Inspect(t *testing.T) {
 	}
 }
 
+func TestSplitStages_Marks(t *testing.T) {
+	marks := tools.Marks{Handshake: 30 * time.Millisecond, FirstByte: 50 * time.Millisecond,
+		Done: 60 * time.Millisecond, Status: 200, Size: 5}
+	require.Equal(t, stageTiming{Connect: 20, Dialed: true, TLS: 10, Wait: 20, Transfer: 10,
+		Total: 60, Status: 200, Size: 5}, splitStages(marks, 20*time.Millisecond))
+	require.Equal(t, stageTiming{TLS: 30, Wait: 20, Transfer: 10, Total: 60, Status: 200,
+		Size: 5}, splitStages(marks, 0))
+	marks.Handshake = 0
+	require.Equal(t, stageTiming{Connect: 20, Dialed: true, Wait: 30, Transfer: 10, Total: 60,
+		Status: 200, Size: 5}, splitStages(marks, 20*time.Millisecond))
+	require.Equal(t, 50.0, splitStages(marks, time.Second).Connect)
+}
+
 func TestSystemPing_Rules(t *testing.T) {
 	snapshot := config.Default()
 	snapshot.Outbounds = []config.Outbound{{ID: "Tunnel", Type: config.TypeAmneziaWG, Slot: 4,
@@ -284,6 +425,25 @@ func TestSystemPing_Rules(t *testing.T) {
 	require.Equal(t, "last line", lastOutputLine("first\n\nlast line\n"))
 	require.Equal(t, "", lastOutputLine("\n"))
 	require.Equal(t, []string{"A", "B"}, parseChain("A[B]"))
+}
+
+func TestTimingRequest_Normalize(t *testing.T) {
+	request := timingRequest{URL: " Example.com#top "}
+	address, err := request.normalize()
+	require.NoError(t, err)
+	require.Equal(t, "https://Example.com/", address.String())
+	require.Equal(t, defaultTimingCount, request.Count)
+	request = timingRequest{URL: "HTTP://user:secret@a.test:8080/path?q=1", Count: 50}
+	address, err = request.normalize()
+	require.NoError(t, err)
+	require.Equal(t, "http://a.test:8080/path?q=1", address.String())
+	require.Equal(t, maxTimingCount, request.Count)
+	for text, problem := range map[string]string{"": "host does not exist",
+		"ftp://a.test": "unexpected scheme 'ftp'", "http://a b": "cannot parse"} {
+		request = timingRequest{URL: text}
+		_, err = request.normalize()
+		require.ErrorContains(t, err, problem)
+	}
 }
 
 func TestToolRequest_Normalize(t *testing.T) {

@@ -19,6 +19,7 @@ SYNC = rsync -a --delete --exclude /.git --exclude /bin --exclude /docs \
 
 .PHONY: all sync deps web build vet test test-web cover coverage-docs dev image up down restart logs screenshots screenshot clean
 .PHONY: stand-security stand-tunnel stand-reload stand-config stand-capture stand-dns stand-logs stand-hits stand-tools
+.PHONY: stand-latency
 
 all: web build
 
@@ -132,6 +133,10 @@ stand-hits:
 stand-tools:
 	@mkdir -p $(ROOT)/tmp
 	bash scripts/stands/tools/check.sh
+
+stand-latency:
+	@mkdir -p $(ROOT)/tmp
+	bash scripts/stands/latency/check.sh
 
 clean:
 	rm -rf $(ROOT)

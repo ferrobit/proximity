@@ -93,6 +93,7 @@ make stand-dns        # end-to-end checks of DNS: which server is asked and wher
 make stand-logs       # end-to-end checks of clearing the logs: the button and Start / Restart
 make stand-hits       # end-to-end checks of the route hit counters and their chart
 make stand-tools      # end-to-end checks of the page Tools (address check and ping)
+make stand-latency    # latency benchmark: curl directly vs Proximity, stages per way
 make down     # stop
 ```
 
@@ -290,7 +291,7 @@ The header of `README.md` (two badges and a line), the first line of
 [Project status](status.md) and the table below show the number of tests and the coverage. Run `make coverage-docs` after every
 change of the Go code: it replaces these numbers and changes nothing else.
 
-Current state (version 1.2.0): **176 tests, all passing, 94.1% total statement coverage.**
+Current state (version 1.2.0): **180 tests, all passing, 94.3% total statement coverage.**
 
 | Package | Coverage |
 |---|---|
@@ -301,7 +302,7 @@ Current state (version 1.2.0): **176 tests, all passing, 94.1% total statement c
 | `internal/link` | 91.5% |
 | `internal/router` | 97.6% |
 | `internal/rules` | 99.1% |
-| `internal/server` | 91.9% |
+| `internal/server` | 92.7% |
 | `internal/wgconf` | 97.5% |
 
 Tests use fake tools (`ip`, `openvpn`, `iptables`, `ping` …) and a fake mihomo, so they run
@@ -324,6 +325,7 @@ make stand-dns                          # stand "dns": 40 checks, about 1.5 minu
 make stand-logs                         # stand "logs": 21 checks, about 40 seconds
 make stand-hits                         # stand "hits": 14 checks, about 30 seconds
 make stand-tools                        # stand "tools": 23 checks, about 40 seconds
+make stand-latency                      # stand "latency": 18 checks, about 30 seconds
 bash scripts/stands/pair/stand.sh up    # only start the stand; "down" removes it
 ```
 
@@ -337,6 +339,7 @@ bash scripts/stands/pair/stand.sh up    # only start the stand; "down" removes i
 | `logs` | one instance with a HOST outbound and a SOCKS5 inbound, and a headless browser (the tools of the screenshots) | `make stand-logs` (`check.sh`): Start and Restart empty the log with the setting on (default), keep it with the setting off; a Start of a running service changes nothing; the restart of the container keeps the logs; the button **Clear** of the log window of an outbound and of an inbound (with its confirmation) empties the window and the log on the server, and the log stays empty after a restart of the container; Settings show the saved value of the checkbox |
 | `hits` | one instance with its proxy port `7899` published, and a headless browser (the tools of the screenshots) | `make stand-hits` (`check.sh`): requests through the HTTP proxy of the router to `one.test` (route *One*), `*.two.test` (route *Two*) and another name; the counts per route and for *Everything else*, the time of the last hit, the history samples, a reload of the router configuration neither loses nor repeats hits, the counts after a restart of the container, the chart on the dashboard, the chart and the **Hits** column of the Routes page, the reset |
 | `tools` | a web server `web.tools.test:8080`, an exit instance with an anonymous SOCKS5 inbound, the checked instance with HOST 1 and SOCKS5 1 (to the exit, DNS `tcp://127.0.0.11` through it) and the route `tools.test` → SOCKS5 1, and a headless browser | `make stand-tools` (`check.sh`): the address check (route and rule, chain, router answer, every outbound connects, DNS of SOCKS5 1 through it, closed port closed by the far side, unknown name, URL, address without DNS), the ping (ICMP through DIRECT and HOST 1, TCP through SOCKS5 1, an absent address), a viewer is refused, the page (menu order, the path, the ping map) and the pictures `tools-lookup.png`, `tools-ping.png` |
+| `latency` | a web server `web.latency.test` / `slow.latency.test` (HTTP `8080`, HTTPS `8443` with an own CA through `SSL_CERT_FILE`; `/delay/<ms>`, `/bytes/<count>`), a SOCKS5 server that waits `LATENCY_SOCKS_DELAY` ms (40) before it connects, the checked instance with SOCKS5 1 and the route *Slow* (`slow.latency.test`) to it, and `curl` in a container | `make stand-latency` (`check.sh`): the same HTTPS request `LATENCY_RUNS` times (10) with `curl` directly and through the proxy port (prints both, the router may add at most `LATENCY_LIMIT` ms, 15), then **Latency by stage**: route, chain, every way answers, the router reports its connections, the server delay lands in *wait*, the far proxy delay in *connect*, the stages add up, the tool agrees with `curl`, route *Slow* pays the proxy delay, plain HTTP has no TLS stage and the whole body, a closed port, only HTTP and HTTPS; prints the stage tables as a benchmark |
 | screenshots | two linked instances with sample data and traffic, see [Screenshots](#screenshots) | — |
 
 `scripts/stands/lib.sh` holds the common parts (image, network, instance, removal),

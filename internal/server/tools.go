@@ -47,6 +47,51 @@ type toolRequest struct {
 	Count int    `json:"count"`
 }
 
+type timingRequest struct {
+	URL   string `json:"url"`
+	Count int    `json:"count"`
+}
+
+type stageTiming struct {
+	Connect  float64 `json:"connect"`
+	Dialed   bool    `json:"dialed"`
+	TLS      float64 `json:"tls"`
+	Wait     float64 `json:"wait"`
+	Transfer float64 `json:"transfer"`
+	Total    float64 `json:"total"`
+	Status   int     `json:"status"`
+	Size     int64   `json:"size"`
+	Error    string  `json:"error"`
+}
+
+type routeTiming struct {
+	Rule   string        `json:"rule"`
+	Key    string        `json:"key"`
+	Name   string        `json:"name"`
+	Target string        `json:"target"`
+	Chain  []string      `json:"chain"`
+	Runs   []stageTiming `json:"runs"`
+}
+
+type pathTiming struct {
+	ID    string        `json:"id"`
+	Type  string        `json:"type"`
+	State string        `json:"state"`
+	Runs  []stageTiming `json:"runs"`
+	Error string        `json:"error"`
+}
+
+type timingResult struct {
+	URL       string       `json:"url"`
+	Host      string       `json:"host"`
+	Count     int          `json:"count"`
+	Addresses []string     `json:"addresses"`
+	DNS       float64      `json:"dns"`
+	Problem   string       `json:"problem"`
+	Route     routeTiming  `json:"route"`
+	Outbounds []pathTiming `json:"outbounds"`
+}
+
 type routeCheck struct {
 	Rule    string   `json:"rule"`
 	Key     string   `json:"key"`
@@ -118,12 +163,17 @@ const pingInterval = 200 * time.Millisecond
 const defaultToolPort = 443
 const defaultPingCount = 5
 const maxPingCount = 20
+const timingTimeout = 15 * time.Second
+const timingPoll = 20 * time.Millisecond
+const defaultTimingCount = 3
+const maxTimingCount = 10
 const methodICMP = "icmp"
 const methodTCP = "tcp"
 const systemResolver = "system"
 const defaultName = "Everything else"
 
 var schemePorts = map[string]int{"http": 80, "https": 443, "ftp": 21, "ssh": 22}
+var webSchemes = []string{"http", "https"}
 var sourcePattern = regexp.MustCompile(`127\.0\.0\.1:(\d+)(?:\([^)]*\))? --> `)
 var matchPattern = regexp.MustCompile(
 	` --> \S+ (?:match (.+?) |doesn't match any rule )?using (.+)$`)
@@ -199,6 +249,29 @@ func parseTrial(line string, elapsed time.Duration) trialResult {
 	return result
 }
 
+func connectionRule(connection router.Connection) (string, []string) {
+	rule, chain := connection.Rule, slices.Clone(connection.Chains)
+	if connection.Payload != "" {
+		rule += "(" + connection.Payload + ")"
+	}
+	slices.Reverse(chain)
+	return rule, chain
+}
+
+// NOTE: The router answers CONNECT at once and dials the target after it; dial is when its
+// connection to the target was ready. The handshake of TLS waits for the dial, so its stage
+// starts there. Without dial the connection is part of the next stage.
+func splitStages(marks tools.Marks, dial time.Duration) stageTiming {
+	result := stageTiming{Dialed: dial > 0}
+	dial = min(max(dial, 0), marks.FirstByte)
+	secured := max(marks.Handshake, dial)
+	result.Connect, result.TLS = milliseconds(dial), milliseconds(secured-dial)
+	result.Wait = milliseconds(marks.FirstByte - secured)
+	result.Transfer = milliseconds(marks.Done - marks.FirstByte)
+	result.Total, result.Status, result.Size = milliseconds(marks.Done), marks.Status, marks.Size
+	return result
+}
+
 // NOTE: A failed dial names its rule as "Type/payload"; shown like a success, "Type(payload)".
 func readableRule(text string) string {
 	if kind, payload, found := strings.Cut(text, "/"); found && payload != "" {
@@ -246,6 +319,25 @@ func (request *toolRequest) normalize() error {
 	return nil
 }
 
+func (request *timingRequest) normalize() (*url.URL, error) {
+	text := strings.TrimSpace(request.URL)
+	if !strings.Contains(text, "://") {
+		text = "https://" + text
+	}
+	address, err := url.Parse(text)
+	if err != nil {
+		return nil, fail(http.StatusBadRequest, "cannot parse %q as address: %v", request.URL, err)
+	} else if address.Scheme = strings.ToLower(address.Scheme); !slices.Contains(webSchemes,
+		address.Scheme) {
+		return nil, fail(http.StatusBadRequest, "unexpected scheme '%v'", address.Scheme)
+	} else if address.Hostname() == "" {
+		return nil, fail(http.StatusBadRequest, "host does not exist")
+	}
+	address.Path, address.Fragment, address.User = cmp.Or(address.Path, "/"), "", nil
+	request.Count = min(max(cmp.Or(request.Count, defaultTimingCount), 1), maxTimingCount)
+	return address, nil
+}
+
 func (server *Server) observe(line string) {
 	server.tracker.Observe(line)
 	match := sourcePattern.FindStringSubmatch(line)
@@ -279,20 +371,12 @@ func (server *Server) trial(ctx context.Context, proxy string, user string, targ
 		return result
 	}
 	defer connection.Close()
-	port, waiter, closed := connection.LocalAddr().(*net.TCPAddr).Port, make(chan string, 1),
-		make(chan struct{})
-	server.mutex.Lock()
-	server.probe.waiters[port] = waiter
-	server.mutex.Unlock()
-	defer func() {
-		server.mutex.Lock()
-		delete(server.probe.waiters, port)
-		server.mutex.Unlock()
-	}()
+	port, closed := connection.LocalAddr().(*net.TCPAddr).Port, make(chan struct{})
+	waiter, forget := server.watchPort(port)
+	defer forget()
 	request := fmt.Sprintf("CONNECT %v HTTP/1.1\r\nHost: %v\r\n", target, target)
-	if user != "" {
-		request += "Proxy-Authorization: Basic " +
-			base64.StdEncoding.EncodeToString([]byte(user+":"+server.probe.secret)) + "\r\n"
+	if credentials := server.credentials(user); credentials != "" {
+		request += "Proxy-Authorization: Basic " + credentials + "\r\n"
 	}
 	started := time.Now()
 	if _, err = connection.Write([]byte(request + "\r\n")); err != nil {
@@ -340,24 +424,45 @@ func (server *Server) trial(ctx context.Context, proxy string, user string, targ
 	return result
 }
 
-func (server *Server) findTrial(port int, elapsed time.Duration) (trialResult, bool) {
-	connections, err := server.mihomo.Connections()
-	if err != nil {
-		return trialResult{chain: []string{}}, false
+func (server *Server) watchPort(port int) (chan string, func()) {
+	waiter := make(chan string, 1)
+	server.mutex.Lock()
+	server.probe.waiters[port] = waiter
+	server.mutex.Unlock()
+	return waiter, func() {
+		server.mutex.Lock()
+		delete(server.probe.waiters, port)
+		server.mutex.Unlock()
 	}
-	for _, connection := range connections.Items {
-		if connection.Metadata.SourcePort != strconv.Itoa(port) {
-			continue
-		}
-		result := trialResult{rule: connection.Rule, chain: slices.Clone(connection.Chains),
-			elapsed: elapsed}
-		if connection.Payload != "" {
-			result.rule += "(" + connection.Payload + ")"
-		}
-		slices.Reverse(result.chain)
+}
+
+func (server *Server) findTrial(port int, elapsed time.Duration) (trialResult, bool) {
+	if connection, found := server.findConnection(port); found {
+		result := trialResult{elapsed: elapsed}
+		result.rule, result.chain = connectionRule(connection)
 		return result, true
 	}
 	return trialResult{chain: []string{}}, false
+}
+
+func (server *Server) findConnection(port int) (router.Connection, bool) {
+	connections, err := server.mihomo.Connections()
+	if err != nil {
+		return router.Connection{}, false
+	}
+	for _, connection := range connections.Items {
+		if connection.Metadata.SourcePort == strconv.Itoa(port) {
+			return connection, true
+		}
+	}
+	return router.Connection{}, false
+}
+
+func (server *Server) credentials(user string) string {
+	if user == "" {
+		return ""
+	}
+	return base64.StdEncoding.EncodeToString([]byte(user + ":" + server.probe.secret))
 }
 
 func (server *Server) settleFor(snapshot config.Config,
@@ -401,15 +506,21 @@ func (server *Server) checkRoute(ctx context.Context, snapshot config.Config,
 	if len(result.Chain) != 0 {
 		result.Target = router.Owner(result.Chain[0])
 	}
-	if result.Key = server.originOf(result.Rule); result.Key == router.OriginDefault {
-		result.Name = defaultName
+	result.Key, result.Name = server.nameRoute(snapshot, result.Rule)
+	return result
+}
+
+func (server *Server) nameRoute(snapshot config.Config, rule string) (string, string) {
+	key, name := server.originOf(rule), ""
+	if key == router.OriginDefault {
+		name = defaultName
 	}
 	for index, route := range snapshot.Routes {
-		if route.Key == result.Key && result.Key != "" {
-			result.Name = cmp.Or(route.ID, "Route "+strconv.Itoa(index+1))
+		if route.Key == key && key != "" {
+			name = cmp.Or(route.ID, "Route "+strconv.Itoa(index+1))
 		}
 	}
-	return result
+	return key, name
 }
 
 // NOTE: The first rule of the router with the text "Type(payload)" is the one that matched.
@@ -675,4 +786,148 @@ func (server *Server) pingTCP(ctx context.Context, outbound config.Outbound, res
 		result.Error = ""
 	}
 	return result
+}
+
+func (server *Server) timing(request *http.Request, _ session) (any, error) {
+	body := timingRequest{}
+	if err := decode(request, &body); err != nil {
+		return nil, err
+	} else if address, err := body.normalize(); err != nil {
+		return nil, err
+	} else if !server.mihomo.State().Running {
+		return nil, fail(http.StatusConflict, "router is not running")
+	} else {
+		return server.measure(request.Context(), address, body.Count), nil
+	}
+}
+
+// NOTE: The router DNS answer is asked first, so the requests find it in the cache and the
+// DNS stage is shown apart. The ways are measured at once, the runs of one way in turn.
+func (server *Server) measure(ctx context.Context, address *url.URL, count int) timingResult {
+	snapshot, links := server.store.Snapshot(), server.manager.Status()
+	result := timingResult{URL: address.String(), Host: address.Hostname(), Count: count,
+		Addresses: []string{}}
+	if _, err := netip.ParseAddr(result.Host); err == nil {
+		result.Addresses = []string{result.Host}
+	} else {
+		started := time.Now()
+		addresses, err := server.mihomo.Resolve(ctx, result.Host)
+		if result.DNS = milliseconds(time.Since(started)); err != nil {
+			result.Problem = err.Error()
+		} else {
+			result.Addresses = addresses
+		}
+	}
+	targets := server.probeTargets(snapshot)
+	result.Outbounds = make([]pathTiming, len(targets))
+	group := sync.WaitGroup{}
+	group.Go(func() {
+		result.Route = server.timeRoute(ctx, snapshot, address, count)
+	})
+	for index, outbound := range targets {
+		group.Go(func() {
+			result.Outbounds[index] = server.timeOutbound(ctx, outbound, links, address, count)
+		})
+	}
+	group.Wait()
+	return result
+}
+
+func (server *Server) timeRoute(ctx context.Context, snapshot config.Config, address *url.URL,
+	count int) routeTiming {
+	result := routeTiming{Chain: []string{}, Runs: []stageTiming{}}
+	for range count {
+		run, connection := server.timeRun(ctx, server.mixedAddress(snapshot.Settings), "", address)
+		if result.Runs = append(result.Runs, run); connection.ID != "" && result.Rule == "" {
+			result.Rule, result.Chain = connectionRule(connection)
+		}
+	}
+	if len(result.Chain) != 0 {
+		result.Target = router.Owner(result.Chain[0])
+	}
+	result.Key, result.Name = server.nameRoute(snapshot, result.Rule)
+	return result
+}
+
+func (server *Server) timeOutbound(ctx context.Context, outbound config.Outbound,
+	links map[string]link.Status, address *url.URL, count int) pathTiming {
+	result := pathTiming{ID: outbound.ID, Type: outbound.Type, State: links[outbound.ID].State,
+		Runs: []stageTiming{}}
+	if outbound.ID == config.TargetDirect {
+		result.State = link.StateUp
+	}
+	user, err := server.probeUser(outbound.ID)
+	if err != nil {
+		result.Error = err.Error()
+		return result
+	}
+	for range count {
+		run, _ := server.timeRun(ctx, server.probeAddress(), user, address)
+		result.Runs = append(result.Runs, run)
+	}
+	return result
+}
+
+// NOTE: The connection of the router is looked up while the request runs: it leaves the list
+// of mihomo when it closes, and its start is when the dial to the target was ready.
+func (server *Server) timeRun(ctx context.Context, proxy string, user string,
+	address *url.URL) (stageTiming, router.Connection) {
+	ctx, cancel := context.WithTimeout(ctx, timingTimeout)
+	defer cancel()
+	dialer, found := net.Dialer{}, router.Connection{}
+	connection, err := dialer.DialContext(ctx, "tcp", proxy)
+	if err != nil {
+		return stageTiming{Error: fmt.Sprintf("failed to connect to router '%v': %v", proxy,
+			err)}, found
+	}
+	defer connection.Close()
+	port := connection.LocalAddr().(*net.TCPAddr).Port
+	waiter, forget := server.watchPort(port)
+	defer forget()
+	target := net.JoinHostPort(address.Hostname(), cmp.Or(address.Port(),
+		strconv.Itoa(schemePorts[address.Scheme])))
+	started := time.Now()
+	tunnel, err := tools.Tunnel(ctx, connection, target, server.credentials(user))
+	if err != nil {
+		return stageTiming{Error: err.Error(), Total: milliseconds(time.Since(started))}, found
+	}
+	watch, stop := make(chan router.Connection, 1), make(chan struct{})
+	go func() {
+		ticker := time.NewTicker(timingPoll)
+		defer ticker.Stop()
+		for {
+			if item, ok := server.findConnection(port); ok {
+				watch <- item
+				return
+			}
+			select {
+			case <-stop:
+				return
+			case <-ticker.C:
+			}
+		}
+	}()
+	marks, err := tools.Fetch(ctx, tunnel, address, started)
+	close(stop)
+	select {
+	case found = <-watch:
+	default:
+		found, _ = server.findConnection(port)
+	}
+	if err != nil {
+		result := stageTiming{Error: err.Error(), Total: milliseconds(time.Since(started))}
+		select {
+		case line := <-waiter:
+			if trial := parseTrial(line, 0); trial.err != nil {
+				result.Error = trial.err.Error()
+			}
+		case <-time.After(lateLine):
+		}
+		return result, found
+	}
+	dial := time.Duration(0)
+	if !found.Start.IsZero() {
+		dial = max(found.Start.Sub(started), time.Microsecond)
+	}
+	return splitStages(marks, dial), found
 }

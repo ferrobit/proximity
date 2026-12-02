@@ -34,13 +34,14 @@ type Metadata struct {
 }
 
 type Connection struct {
-	ID       string   `json:"id"`
-	Upload   int64    `json:"upload"`
-	Download int64    `json:"download"`
-	Chains   []string `json:"chains"`
-	Rule     string   `json:"rule"`
-	Payload  string   `json:"rulePayload"`
-	Metadata Metadata `json:"metadata"`
+	ID       string    `json:"id"`
+	Upload   int64     `json:"upload"`
+	Download int64     `json:"download"`
+	Chains   []string  `json:"chains"`
+	Rule     string    `json:"rule"`
+	Payload  string    `json:"rulePayload"`
+	Start    time.Time `json:"start"`
+	Metadata Metadata  `json:"metadata"`
 }
 
 type RuleExtra struct {

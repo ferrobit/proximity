@@ -14,9 +14,11 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"proximity/internal/config"
 )
@@ -26,6 +28,14 @@ type DialFunc func(ctx context.Context, target string) (net.Conn, error)
 type Reply struct {
 	Sequence int     `json:"sequence"`
 	Time     float64 `json:"time"`
+}
+
+type Marks struct {
+	Handshake time.Duration
+	FirstByte time.Duration
+	Done      time.Duration
+	Status    int
+	Size      int64
 }
 
 type bufferedConn struct {
@@ -42,6 +52,8 @@ const headerSize = 12
 const maxLabel = 63
 const maxMessage = 65535
 const dnsMedia = "application/dns-message"
+const userAgent = "proximity"
+const maxBody = 64 << 20
 
 // NOTE: Certificates to trust for DNS over TLS and HTTPS; nil is the pool of the system.
 var rootCAs *x509.CertPool
@@ -59,21 +71,31 @@ func Connect(ctx context.Context, proxy string, user string, password string,
 	if err != nil {
 		return nil, fmt.Errorf("failed to connect to probe listener '%v': %w", proxy, err)
 	}
+	credentials := base64.StdEncoding.EncodeToString([]byte(user + ":" + password))
+	if result, err := Tunnel(ctx, connection, target, credentials); err != nil {
+		connection.Close()
+		return nil, err
+	} else {
+		return result, nil
+	}
+}
+
+func Tunnel(ctx context.Context, connection net.Conn, target string,
+	credentials string) (net.Conn, error) {
 	if deadline, ok := ctx.Deadline(); ok {
 		_ = connection.SetDeadline(deadline)
 	}
-	credentials := base64.StdEncoding.EncodeToString([]byte(user + ":" + password))
+	request := fmt.Sprintf("CONNECT %v HTTP/1.1\r\nHost: %v\r\n", target, target)
+	if credentials != "" {
+		request += "Proxy-Authorization: Basic " + credentials + "\r\n"
+	}
 	reader := bufio.NewReader(connection)
-	if _, err = fmt.Fprintf(connection, "CONNECT %v HTTP/1.1\r\nHost: %v\r\n"+
-		"Proxy-Authorization: Basic %v\r\n\r\n", target, target, credentials); err != nil {
-		connection.Close()
-		return nil, fmt.Errorf("failed to send request to '%v': %w", proxy, err)
+	if _, err := io.WriteString(connection, request+"\r\n"); err != nil {
+		return nil, fmt.Errorf("failed to send request to '%v': %w", connection.RemoteAddr(), err)
 	} else if response, err := http.ReadResponse(reader, nil); err != nil {
-		connection.Close()
-		return nil, fmt.Errorf("failed to read answer of '%v': %w", proxy, err)
+		return nil, fmt.Errorf("failed to read answer of '%v': %w", connection.RemoteAddr(), err)
 	} else if response.StatusCode != http.StatusOK {
-		connection.Close()
-		return nil, fmt.Errorf("unexpected answer of probe listener (%v)", response.StatusCode)
+		return nil, fmt.Errorf("unexpected answer of proxy (%v)", response.StatusCode)
 	}
 	return &bufferedConn{Conn: connection, reader: reader}, nil
 }
@@ -158,6 +180,47 @@ func ParsePing(output string) []Reply {
 		}
 	}
 	return result
+}
+
+// NOTE: Marks count from started; Handshake stays zero for plain HTTP. The first byte is
+// read before the answer is parsed, so the wait of the server is apart from the transfer.
+func Fetch(ctx context.Context, connection net.Conn, address *url.URL,
+	started time.Time) (Marks, error) {
+	result := Marks{}
+	if deadline, ok := ctx.Deadline(); ok {
+		_ = connection.SetDeadline(deadline)
+	}
+	if address.Scheme == "https" {
+		client := tls.Client(connection, &tls.Config{ServerName: address.Hostname(),
+			RootCAs: rootCAs, NextProtos: []string{"http/1.1"}})
+		if err := client.HandshakeContext(ctx); err != nil {
+			return result, fmt.Errorf("failed to start TLS with '%v': %w", address.Host, err)
+		}
+		result.Handshake, connection = time.Since(started), client
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, address.String(), nil)
+	if err != nil {
+		return result, fmt.Errorf("failed to create request '%v': %w", address, err)
+	}
+	request.Header.Set("User-Agent", userAgent)
+	reader := bufio.NewReader(connection)
+	if err = request.Write(connection); err != nil {
+		return result, fmt.Errorf("failed to send request to '%v': %w", address.Host, err)
+	} else if _, err = reader.Peek(1); err != nil {
+		return result, fmt.Errorf("failed to read answer of '%v': %w", address.Host, err)
+	}
+	result.FirstByte = time.Since(started)
+	response, err := http.ReadResponse(reader, request)
+	if err != nil {
+		return result, fmt.Errorf("failed to read answer of '%v': %w", address.Host, err)
+	}
+	defer response.Body.Close()
+	result.Status = response.StatusCode
+	if result.Size, err = io.Copy(io.Discard, io.LimitReader(response.Body, maxBody)); err != nil {
+		return result, fmt.Errorf("failed to read body of '%v': %w", address.Host, err)
+	}
+	result.Done = time.Since(started)
+	return result, nil
 }
 
 func lookupStream(ctx context.Context, dialFunc DialFunc, server config.DNSServer, name string,

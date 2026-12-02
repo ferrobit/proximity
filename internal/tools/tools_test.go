@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -130,9 +131,72 @@ func TestConnect_Proxy(t *testing.T) {
 	require.Equal(t, "hello", string(data))
 	{
 		_, err := ProxyDial(listener.Addr().String(), "user", "wrong")(ctx, "a.test:80")
-		require.EqualError(t, err, "unexpected answer of probe listener (407)")
+		require.EqualError(t, err, "unexpected answer of proxy (407)")
 		_, err = Connect(ctx, "127.0.0.1:1", "user", "secret", "a.test:80")
 		require.ErrorContains(t, err, "failed to connect to probe listener '127.0.0.1:1'")
+	}
+}
+
+func TestFetch_Stages(t *testing.T) {
+	handler := http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		require.Equal(t, "proximity", request.UserAgent())
+		if request.URL.Path == "/slow" {
+			time.Sleep(50 * time.Millisecond)
+		}
+		_, _ = io.WriteString(writer, "hello")
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	fetch := func(server *httptest.Server, path string) (Marks, error) {
+		address, err := url.Parse(server.URL + path)
+		require.NoError(t, err)
+		dialer := net.Dialer{}
+		connection, err := dialer.DialContext(ctx, "tcp", address.Host)
+		require.NoError(t, err)
+		defer connection.Close()
+		return Fetch(ctx, connection, address, time.Now())
+	}
+	{
+		server := httptest.NewServer(handler)
+		defer server.Close()
+		marks, err := fetch(server, "/slow")
+		require.NoError(t, err)
+		require.Zero(t, marks.Handshake)
+		require.GreaterOrEqual(t, marks.FirstByte, 50*time.Millisecond)
+		require.GreaterOrEqual(t, marks.Done, marks.FirstByte)
+		require.Equal(t, http.StatusOK, marks.Status)
+		require.Equal(t, int64(5), marks.Size)
+	}
+	{
+		server := httptest.NewTLSServer(handler)
+		defer server.Close()
+		_, err := fetch(server, "/")
+		require.ErrorContains(t, err, "failed to start TLS with")
+		rootCAs = server.Client().Transport.(*http.Transport).TLSClientConfig.RootCAs
+		defer func() { rootCAs = nil }()
+		marks, err := fetch(server, "/slow")
+		require.NoError(t, err)
+		require.Positive(t, marks.Handshake)
+		require.GreaterOrEqual(t, marks.FirstByte-marks.Handshake, 50*time.Millisecond)
+		require.Equal(t, int64(5), marks.Size)
+	}
+	{
+		listener, err := net.Listen("tcp", "127.0.0.1:0")
+		require.NoError(t, err)
+		defer listener.Close()
+		go func() {
+			if connection, err := listener.Accept(); err == nil {
+				_, _ = bufio.NewReader(connection).ReadString('\n')
+				connection.Close()
+			}
+		}()
+		address, err := url.Parse("http://" + listener.Addr().String() + "/")
+		require.NoError(t, err)
+		connection, err := net.Dial("tcp", address.Host)
+		require.NoError(t, err)
+		defer connection.Close()
+		_, err = Fetch(ctx, connection, address, time.Now())
+		require.ErrorContains(t, err, "failed to read answer of")
 	}
 }
 

@@ -655,6 +655,19 @@ document `proximity-openvpn-test-report.md`.
 
 - [ ] **Investigate high latency when routing traffic through Proximity**
   - Found and fixed: OpenVPN over TCP lacked `TCP_NODELAY` — 168 ms → 2 ms per HTTP request.
+  - Done 2026-12-02: latency split by stage. Tools → **Latency by stage**
+    (`POST /api/tools/timing`): router DNS, connect (until mihomo has its connection to the
+    target: `start` of `/connections`), TLS, wait (first byte), transfer, total; through the
+    route and through every outbound, median of 1–10 runs. Checked with mihomo 1.19.34: a
+    SOCKS5 proxy that waits 40 ms shows 41–42 ms in *connect*, a server that waits 50 ms
+    51–52 ms in *wait*, the totals agree with `curl -w`. Repeatable benchmark: stand
+    `latency` (`make stand-latency`, curl directly vs the proxy port: +0.5 ms on loopback).
+    Tests: `TestFetch_Stages`, `TestServer_Timing`, `TestSplitStages_Marks`,
+    `TestTimingRequest_Normalize`, `web/src/timing.test.js`.
+  - Found on the way: a Python test server without `TCP_NODELAY` answers over TLS ~40 ms
+    late (Nagle + delayed ACK) — the same trap as OpenVPN; the stand server turns it off.
+  - Still to do: run the stand through OpenVPN / AmneziaWG outbounds and an inbound, the
+    "usual suspects" below on a real slow setup, `tcpdump` where the stages show a gap.
   - Measure baseline vs. Proximity: same request directly from the host
     and through each inbound / route / outbound (`curl -w` timings,
     `ping`, `mtr`, `dig`).

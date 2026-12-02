@@ -115,17 +115,93 @@
         </a-table>
       </template>
     </a-card>
+
+    <h3 class="pane-subtitle"><FieldTimeOutlined /> Latency by stage</h3>
+    <a-card size="small" class="tool-card timing-card">
+      <p class="muted intro">A web request goes through the route like a client's and through every way out, a few times each. The
+        time is split by stage: the router DNS answer, the connection the router makes to the target, the TLS handshake, the wait
+        for the first byte and the transfer of the answer.</p>
+      <form class="tool-form" @submit.prevent="measure">
+        <a-input v-model:value="timingForm.url" class="host-input" placeholder="https://example.com/ or a name" allow-clear>
+          <template #prefix><LinkOutlined class="muted" /></template>
+        </a-input>
+        <a-select v-model:value="timingForm.count" class="count-select" :options="[1, 3, 5, 10].map((value) => ({ value, label: `${value} ${value === 1 ? 'request' : 'requests'}` }))" />
+        <a-button type="primary" html-type="submit" :loading="timingBusy" :disabled="!timingForm.url.trim()">
+          <template #icon><FieldTimeOutlined /></template>Measure</a-button>
+      </form>
+      <a-alert v-if="timingError" type="error" show-icon :message="timingError" />
+      <template v-if="timed">
+        <div class="router-answer">
+          <span class="muted">Router DNS answer</span>
+          <a-tag v-for="address in timed.addresses" :key="address" class="mono">{{ address }}</a-tag>
+          <span v-if="timed.dns" class="muted">{{ ms(timed.dns) }}</span>
+          <span v-if="timed.problem" class="bad">{{ timed.problem }}</span>
+        </div>
+        <div class="stage-legend muted">
+          <a-tooltip v-for="stage in stages" :key="stage.key" :title="stage.hint">
+            <span><i class="swatch" :style="{ background: stage.color }" /> {{ stage.label }}</span>
+          </a-tooltip>
+        </div>
+        <a-table :columns="timingColumns" :data-source="timingTableRows" row-key="key" size="small" :pagination="false" class="timing-table"
+          :row-class-name="(record) => record.chosen ? 'chosen-row' : ''">
+          <template #bodyCell="{ column, record }">
+            <template v-if="column.key === 'id'">
+              <template v-if="record.route">
+                <span class="muted route-label">Route</span><b>{{ record.id }}</b>
+                <div class="mono muted small">{{ record.rule || '—' }}<template v-if="record.chain.length"> → {{ record.chain.join(' → ') }}</template></div>
+              </template>
+              <template v-else>
+                <a-badge :status="toneBadges[stateTone(record.state)]" />
+                <b>{{ record.id }}</b>
+                <a-tag v-if="record.type !== 'direct'" :color="typeColors[record.type]" class="type-tag">{{ typeLabels[record.type] }}</a-tag>
+                <a-tag v-if="record.chosen" color="green" class="type-tag"><StarFilled /> route</a-tag>
+              </template>
+            </template>
+            <template v-else-if="column.key === 'stages'">
+              <div v-if="record.ok" class="stage-bar">
+                <a-tooltip v-for="stage in stages" :key="stage.key" :title="`${stage.label}: ${ms(record[stage.key])}`">
+                  <i v-if="record[stage.key] > 0" :style="{ width: `${stageWidth(record[stage.key])}px`, background: stage.color }" />
+                </a-tooltip>
+              </div>
+              <span v-else class="bad"><CloseCircleFilled /> {{ record.error }}</span>
+            </template>
+            <template v-else-if="stages.some((stage) => stage.key === column.key)">
+              <span v-if="record.ok && (column.key !== 'connect' || record.dialed)">{{ ms(record[column.key]) }}</span>
+              <a-tooltip v-else-if="record.ok" title="The router did not report its connection: the dial is counted in the next stage">
+                <span class="muted">—</span>
+              </a-tooltip>
+            </template>
+            <template v-else-if="column.key === 'total'">
+              <template v-if="record.ok">
+                <b>{{ ms(record.total) }}</b>
+                <div class="muted small">{{ ms(record.min) }} … {{ ms(record.max) }}</div>
+              </template>
+            </template>
+            <template v-else-if="column.key === 'status'">
+              <template v-if="record.ok">
+                <a-tag>{{ record.status }}</a-tag> <span class="muted small">{{ bytes(record.size) }}</span>
+                <a-tooltip v-if="record.failed" :title="record.error"><div class="bad small">{{ record.failed }} of {{ record.runs }} failed</div></a-tooltip>
+              </template>
+            </template>
+          </template>
+        </a-table>
+        <p class="muted note">Each stage shows the median of the runs, so the stages may not add up to the median total. The router
+          DNS answer is asked first and kept in its cache, so the requests do not wait for DNS again. The ways are measured at the same
+          time: a large answer shares the line with the others.</p>
+      </template>
+    </a-card>
   </div>
 </template>
 
 <script setup>
 import { computed, reactive, ref } from 'vue'
 import {
-  AimOutlined, ArrowRightOutlined, CheckCircleFilled, CloseCircleFilled, DesktopOutlined, GlobalOutlined, SearchOutlined, SendOutlined,
-  StarFilled, ToolOutlined, WifiOutlined
+  AimOutlined, ArrowRightOutlined, CheckCircleFilled, CloseCircleFilled, DesktopOutlined, FieldTimeOutlined, GlobalOutlined, LinkOutlined,
+  SearchOutlined, SendOutlined, StarFilled, ToolOutlined, WifiOutlined
 } from '@ant-design/icons-vue'
 import { api } from '../api'
-import { typeColors, typeLabels } from '../format'
+import { bytes, typeColors, typeLabels } from '../format'
+import { stageSum, stages, timingRows } from '../timing'
 import { stateTone, toneBadges } from '../states'
 import PingMap from '../components/PingMap.vue'
 
@@ -145,16 +221,29 @@ const pingColumns = [
   { title: 'Max', dataIndex: 'max', align: 'right' },
   { title: '', key: 'error' }
 ]
+const timingColumns = [
+  { title: 'Way', key: 'id', width: 260 },
+  { title: 'Stages', key: 'stages', width: 300 },
+  ...stages.map((stage) => ({ title: stage.label, key: stage.key, align: 'right' })),
+  { title: 'Total', key: 'total', align: 'right' },
+  { title: 'Answer', key: 'status' }
+]
 
 const lookupForm = reactive({ host: '', port: null })
 const pingForm = reactive({ host: '', count: 5, port: 443 })
 const lookupBusy = ref(false)
 const pingBusy = ref(false)
+const timingForm = reactive({ url: '', count: 3 })
+const timingBusy = ref(false)
+const timingError = ref('')
+const timed = ref(null)
 const lookupError = ref('')
 const pingError = ref('')
 const checked = ref(null)
 const pinged = ref(null)
 const recent = ref(readRecent())
+const timingTableRows = computed(() => timingRows(timed.value))
+const longestStages = computed(() => Math.max(1, ...timingTableRows.value.filter((row) => row.ok).map(stageSum)))
 
 const slowest = computed(() => Math.max(1, ...(checked.value?.outbounds || []).map((item) => item.connect.error ? 0 : item.connect.latency)))
 const pingRows = computed(() => (pinged.value?.outbounds || []).map((item) => {
@@ -191,6 +280,10 @@ function barWidth(value) {
   return Math.max(4, (value / slowest.value) * 150)
 }
 
+function stageWidth(value) {
+  return Math.max(2, (value / longestStages.value) * 280)
+}
+
 function sameAnswer(address) {
   return !checked.value.addresses.length || checked.value.addresses.includes(address)
 }
@@ -223,6 +316,18 @@ async function ping() {
     pingError.value = error.message
   } finally {
     pingBusy.value = false
+  }
+}
+
+async function measure() {
+  timingBusy.value = true
+  timingError.value = ''
+  try {
+    timed.value = await api.post('/api/tools/timing', { url: timingForm.url.trim(), count: timingForm.count })
+  } catch (error) {
+    timingError.value = error.message
+  } finally {
+    timingBusy.value = false
   }
 }
 </script>
@@ -264,5 +369,13 @@ async function ping() {
 .swatch.warn { background: #eda100; }
 .swatch.bad { background: #e34948; }
 .ping-table :deep(td) { font-variant-numeric: tabular-nums; }
+.timing-table :deep(td) { font-variant-numeric: tabular-nums; }
+.stage-legend { display: flex; flex-wrap: wrap; gap: 16px; margin: 0 0 12px; font-size: 12px; }
+.stage-bar { display: flex; align-items: center; height: 12px; }
+.stage-bar i { display: block; height: 12px; flex: none; }
+.stage-bar i:first-child { border-radius: 3px 0 0 3px; }
+.stage-bar i:last-child { border-radius: 0 3px 3px 0; }
+.small { font-size: 12px; }
+.route-label { margin-right: 6px; }
 :deep(.chosen-row) td { background: rgba(27, 175, 122, .08); }
 </style>

@@ -65,6 +65,9 @@ Terse on purpose. One line per trap. Add a line when something new fails.
 - Probe a single outbound: listener `proximity-probe` on 127.0.0.1, user `probeN`
   (`router.Describe(...).Probe`), `IN-USER` rule; test it with
   `curl -x http://probeN:<secret>@127.0.0.1:<port>`.
+- `/connections` item `start` = when the dial to the target was ready (stage "connect").
+- Test web server in Python: `disable_nagle_algorithm = True`, else TLS answers wait ~40 ms
+  (Nagle + delayed ACK) and look like a slow router.
 - mihomo DNS facts (1.19.34): `nameserver-policy` key `rule-set:<inline classical set>`
   works for KEYWORD/WILDCARD/REGEX; `hosts` gives the address of a named upstream; all
   servers of a policy are asked at once, the first answer wins (a slow DoT/DoH loses);
@@ -111,6 +114,7 @@ it, `STAND_OFFLINE=1` adds a time server. Checks print `PASS`/`FAIL`, exit 0 if 
 | broken-config | `make stand-config` (5 s, 17) | damaged `config.json` |
 | hits | `make stand-hits` (30 s, 14, browser) | route hit counters from mihomo `/rules`, reload, restart, Dashboard and Routes charts |
 | tools | `make stand-tools` (40 s, 23, browser) | Tools page: lookup, DNS through outbounds, ping; pictures `tools-*.png` |
+| latency | `make stand-latency` (30 s, 18, openssl) | curl directly vs proxy port (overhead), Latency by stage: wait = server delay, far SOCKS5 delay in connect; `LATENCY_RUNS`, `LATENCY_LIMIT` |
 
 ## Faster
 - One package/test: `go test ./internal/link -run TestX`; full `make test` once at the end.
