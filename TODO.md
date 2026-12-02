@@ -439,13 +439,18 @@ document `proximity-openvpn-test-report.md`.
     `reconnecting`, no attempts and no recovery series. Watch the management `>STATE:` /
     the log for `SIGUSR1` and show `reconnecting`.
 
-- [ ] **OpenVPN outbound carries nothing after the server gives a new tunnel address**
+- [x] **OpenVPN outbound carries nothing after the server gives a new tunnel address**
   - Found by the stand `recovery`: after a long outage the server hands out another
     address (`10.110.2.3` -> `10.110.2.5`), openvpn logs *Pulled options changed on restart,
     will need to close and reopen TUN/TAP device*; the routing table of the outbound keeps
     only `blackhole default`, `ip rule from <old address>` stays. State `up`, all traffic
     of its routes ends with `502 Bad Gateway` until a manual restart. The `init` hook is
     called again: rebuild the table and the rules there.
+  - Done: every *Initialization Sequence Completed* after the first one reads the hook
+    environment again, rebuilds the routing table and its rules (the rule of the old
+    address goes away) and refreshes the status (address, gateway, routes, DNS). The log
+    says `tunnel is reopened with address '...', routes are installed again`. Test
+    `TestManager_OpenVPNReopen`.
 
 - [ ] **OpenVPN monitoring never fails without a pushed gateway**
   - `openvpnDriver.check` pings `route_vpn_gateway`, else `ifconfig_remote`; with
@@ -535,12 +540,16 @@ document `proximity-openvpn-test-report.md`.
     under `syscall.ForkLock` and renames the file into place; the test uses it for `ping`.
     No failure in 16 full runs of the package, 8 at a time.
 
-- [ ] **Lost reason when the OpenVPN server exits at once**
+- [x] **Lost reason when the OpenVPN server exits at once**
   - `openvpnAcceptor.start`: the goroutine with `command.Wait()` sends the exit to
     `finished` without waiting for the scanner goroutine, so `explain` may read an empty
     `reason`, and the message becomes `process '...' exited: exit status 1` instead of
     `Options error: ...`. Seen as a failure of `TestManager_Recovery`
     (`link_test.go`, "Options error: boom") in 1 of 24 full runs, 12 at a time.
+  - Done: 2026-12-02. The `Wait` goroutine now waits for the scanner goroutine before it
+    sends the exit. Checked with a 200 ms delay put into `output` for a moment: the test
+    failed every time without the fix and passed with it. No failure in 24 full runs of the
+    package, 12 at a time.
 
 - [x] **Hint for inbounds with the old defaults**
   - Inbounds created earlier keep the network `10.77.<N>.0/24` and the

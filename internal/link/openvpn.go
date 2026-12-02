@@ -26,6 +26,7 @@ type openvpnDriver struct {
 	options   config.OpenVPNOptions
 	directory string
 	device    string
+	kind      string
 	table     int
 	terminal  *terminal
 	mutex     sync.Mutex
@@ -46,6 +47,7 @@ const codeMargin = time.Second
 const openvpnVerbosity = 3
 const openvpnDebugVerbosity = 6
 const openvpnReady = "Initialization Sequence Completed"
+const openvpnHook = "environment.json"
 const openvpnAuthFailed = "AUTH_FAILED"
 const openvpnChallenge = "AUTH_FAILED,CRV1"
 const openvpnBadKey = "bad decrypt"
@@ -183,7 +185,7 @@ func (driver *openvpnDriver) start(ctx context.Context) error {
 			return ctx.Err()
 		}
 	}
-	hook := filepath.Join(driver.directory, "environment.json")
+	hook := filepath.Join(driver.directory, openvpnHook)
 	path := filepath.Join(driver.directory, "client.ovpn")
 	text, kind := sanitizeOpenVPN(driver.options.Config, driver.options.Username != "")
 	text, notes, err := resolveOpenVPN(text, func(host string) ([]string, error) {
@@ -232,6 +234,7 @@ func (driver *openvpnDriver) start(ctx context.Context) error {
 	}
 	driver.mutex.Lock()
 	driver.terminal, driver.ready, driver.failure = terminal, make(chan struct{}), nil
+	driver.kind = kind
 	driver.attempts = 0
 	ready := driver.ready
 	driver.mutex.Unlock()
@@ -247,23 +250,59 @@ func (driver *openvpnDriver) start(ctx context.Context) error {
 		return driver.reason(err)
 	case <-ready:
 	}
-	if data, err := os.ReadFile(hook); err != nil {
-		return fmt.Errorf("failed to read file '%v': %w", hook, err)
-	} else if err = json.Unmarshal(data, &driver.values); err != nil {
-		return fmt.Errorf("failed to decode file '%v': %w", hook, err)
-	} else if err = findOverlap(driver.values, inboundNetworks()); err != nil {
+	var values map[string]string
+	if values, err = driver.environment(); err != nil {
+		return err
+	} else if err = findOverlap(values, inboundNetworks()); err != nil {
 		// NOTE: Kernel drops tunnel packets when their addresses are local to an inbound.
 		return &fatalError{err}
 	}
-	return driver.install(kind)
+	driver.mutex.Lock()
+	defer driver.mutex.Unlock()
+	driver.values = values
+	return driver.install()
 }
 
-func (driver *openvpnDriver) install(kind string) error {
+func (driver *openvpnDriver) environment() (map[string]string, error) {
+	path, result := filepath.Join(driver.directory, openvpnHook), map[string]string{}
+	if data, err := os.ReadFile(path); err != nil {
+		return nil, fmt.Errorf("failed to read file '%v': %w", path, err)
+	} else if err = json.Unmarshal(data, &result); err != nil {
+		return nil, fmt.Errorf("failed to decode file '%v': %w", path, err)
+	}
+	return result, nil
+}
+
+func (driver *openvpnDriver) reopen() error {
+	values, err := driver.environment()
+	if err != nil {
+		return err
+	}
+	driver.mutex.Lock()
+	defer driver.mutex.Unlock()
+	if driver.terminal == nil {
+		return errors.New("link is stopped")
+	} else if err = findOverlap(values, inboundNetworks()); err != nil {
+		driver.failure = &fatalError{err}
+		driver.terminal.signal(syscall.SIGTERM)
+		return err
+	} else if err = driver.tools.setupTable(driver.table); err != nil {
+		return fmt.Errorf("failed to setup routing table (%v): %w", driver.table, err)
+	}
+	// NOTE: OpenVPN reopens the device after a restart with new pulled options: the kernel
+	// drops the routes of the old device, the rule of the old address stays.
+	driver.runner.logf("tunnel is reopened with address '%v', routes are installed again",
+		values["ifconfig_local"])
+	driver.values = values
+	return driver.install()
+}
+
+func (driver *openvpnDriver) install() error {
 	table, gateway := strconv.Itoa(driver.table), driver.values["route_vpn_gateway"]
 	driver.tools.loosenRoute(driver.device)
 	driver.tools.sourceRules(driver.table, []string{driver.values["ifconfig_local"]})
 	route := []string{"-4", "route", "replace", "default", "dev", driver.device, "table", table}
-	if kind == "tap" && gateway != "" {
+	if driver.kind == "tap" && gateway != "" {
 		route = append(route, "via", gateway)
 	}
 	if _, err := driver.tools.ip(route...); err != nil {
@@ -345,13 +384,24 @@ func (driver *openvpnDriver) output(line string) {
 		return
 	}
 	driver.runner.logf("%v", line)
+	if !driver.inspect(line) {
+		return
+	} else if err := driver.reopen(); err != nil {
+		driver.runner.logf("failed to set up reopened tunnel: %v", err)
+	} else {
+		driver.runner.update(driver.describe)
+	}
+}
+
+func (driver *openvpnDriver) inspect(line string) bool {
 	driver.mutex.Lock()
 	defer driver.mutex.Unlock()
 	if strings.Contains(line, openvpnReady) {
-		if driver.attempts, driver.rejected = 0, 0; driver.ready != nil {
-			close(driver.ready)
-			driver.ready = nil
+		if driver.attempts, driver.rejected = 0, 0; driver.ready == nil {
+			return driver.terminal != nil
 		}
+		close(driver.ready)
+		driver.ready = nil
 	} else if strings.Contains(line, openvpnAuthFailed) && !strings.Contains(line,
 		openvpnChallenge) && driver.failure == nil {
 		driver.failure = &deniedError{errors.New("authentication failed")}
@@ -370,6 +420,7 @@ func (driver *openvpnDriver) output(line string) {
 		driver.failure = &fatalError{fmt.Errorf("server certificate is rejected: %v", reason)}
 		driver.terminal.signal(syscall.SIGTERM)
 	}
+	return false
 }
 
 func (driver *openvpnDriver) reason(err error) error {
@@ -383,9 +434,10 @@ func (driver *openvpnDriver) reason(err error) error {
 
 func (driver *openvpnDriver) check(ctx context.Context, timeout time.Duration) (time.Duration,
 	error) {
-	gateway := driver.values["route_vpn_gateway"]
+	values := driver.snapshot()
+	gateway := values["route_vpn_gateway"]
 	if gateway == "" {
-		gateway = driver.values["ifconfig_remote"]
+		gateway = values["ifconfig_remote"]
 	}
 	if _, err := netip.ParseAddr(gateway); err != nil {
 		return 0, nil
@@ -406,12 +458,13 @@ func (driver *openvpnDriver) exited() <-chan error {
 }
 
 func (driver *openvpnDriver) describe(status *Status) {
-	status.Device, status.Gateway = driver.device, driver.values["route_vpn_gateway"]
-	status.Address = driver.values["ifconfig_local"]
+	values := driver.snapshot()
+	status.Device, status.Gateway = driver.device, values["route_vpn_gateway"]
+	status.Address = values["ifconfig_local"]
 	status.Routes = driver.tools.tableRoutes(driver.table, driver.device)
 	status.DNS, status.Domains = []string{}, []string{}
 	for index := 1; ; index++ {
-		option, found := driver.values["foreign_option_"+strconv.Itoa(index)]
+		option, found := values["foreign_option_"+strconv.Itoa(index)]
 		if !found {
 			break
 		} else if fields := strings.Fields(option); len(fields) != 3 || fields[0] != "dhcp-option" {
@@ -424,13 +477,21 @@ func (driver *openvpnDriver) describe(status *Status) {
 	}
 }
 
+func (driver *openvpnDriver) snapshot() map[string]string {
+	driver.mutex.Lock()
+	defer driver.mutex.Unlock()
+	return driver.values
+}
+
 func (driver *openvpnDriver) stop() {
-	if driver.terminal != nil {
-		driver.terminal.stop()
-		driver.terminal = nil
+	driver.mutex.Lock()
+	terminal := driver.terminal
+	driver.terminal, driver.values = nil, nil
+	driver.mutex.Unlock()
+	if terminal != nil {
+		terminal.stop()
 	}
 	driver.tools.removeDevice(driver.device)
-	driver.values = nil
 }
 
 func (driver *openvpnDriver) dispose() {

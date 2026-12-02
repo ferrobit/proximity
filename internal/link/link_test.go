@@ -1195,6 +1195,50 @@ func TestManager_OpenVPN(t *testing.T) {
 	}
 }
 
+func TestManager_OpenVPNReopen(t *testing.T) {
+	tools, directory := makeTools(t)
+	trigger := filepath.Join(directory, "reopen")
+	tools.OpenVPN = writeScript(t, directory, "openvpn", strings.TrimSuffix(fakeOpenVPN,
+		"exec sleep 30\n")+"while [ ! -f \""+trigger+"\" ]; do sleep 0.05; done\n"+
+		"sed -i 's/10.88.0.2/10.88.0.5/' \"$hook\"\n"+
+		"echo \"2026-01-01 00:00:00 Initialization Sequence Completed\"\nexec sleep 30\n")
+	manager, err := NewManager(Options{Resolve: sampleResolve,
+		Directory:  filepath.Join(directory, "run"),
+		Executable: "/usr/local/bin/proximity", Tools: tools})
+	require.NoError(t, err)
+	manager.SetActive(true, config.Config{})
+	defer manager.Close()
+	outbound := config.Outbound{ID: "VPN", Type: config.TypeOpenVPN, Enabled: true, Slot: 7,
+		Attempts: 1, ReconnectTimeout: 1, OpenVPN: &config.OpenVPNOptions{Config: sampleOpenVPN,
+			Username: "alice", Password: "wonderland", OTPKey: "GEZDGNBVGY3TQOJQ",
+			OTPMode: config.OTPAppend}}
+	manager.Apply([]config.Outbound{outbound}, config.Settings{CheckInterval: 5})
+	status := waitState(t, manager, "VPN", StateUp)
+	require.Equal(t, "10.88.0.2", status.Address)
+	calls, err := os.ReadFile(filepath.Join(directory, "ip.log"))
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(trigger, nil, 0o600))
+	require.Eventually(t, func() bool {
+		return manager.Status()["VPN"].Address == "10.88.0.5"
+	}, 10*time.Second, 20*time.Millisecond)
+	status = manager.Status()["VPN"]
+	require.Equal(t, StateUp, status.State)
+	require.Equal(t, "10.88.0.1", status.Gateway)
+	require.Equal(t, []string{"10.99.0.1"}, status.DNS)
+	log := strings.Join(manager.Log("VPN"), "\n")
+	require.Contains(t, log, "tunnel is reopened with address '10.88.0.5', routes are installed again")
+	data, err := os.ReadFile(filepath.Join(directory, "ip.log"))
+	require.NoError(t, err)
+	reopened := strings.TrimPrefix(string(data), string(calls))
+	require.Contains(t, reopened, "-4 rule del priority 5100 lookup 51007")
+	require.Contains(t, reopened, "-4 rule add priority 5100 fwmark 51007 lookup 51007")
+	require.Contains(t, reopened, "-4 rule add priority 5100 from 10.88.0.5/32 lookup 51007")
+	require.Contains(t, reopened, "-4 route replace default dev proximity_o7 table 51007")
+	require.Contains(t, reopened,
+		"-4 route replace 10.99.0.0/16 via 10.88.0.1 dev proximity_o7 table 51007")
+	require.NotContains(t, reopened, "10.88.0.2/32")
+}
+
 func TestManager_Capture(t *testing.T) {
 	tools, directory := makeTools(t)
 	manager, err := NewManager(Options{Resolve: sampleResolve,

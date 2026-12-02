@@ -434,7 +434,9 @@ func (acceptor *openvpnAcceptor) start(ctx context.Context) error {
 	acceptor.ready, acceptor.reason = ready, ""
 	acceptor.mutex.Unlock()
 	acceptor.command, acceptor.finished = command, finished
+	scanned := make(chan struct{})
 	go func() {
+		defer close(scanned)
 		scanner := bufio.NewScanner(reader)
 		scanner.Buffer(make([]byte, 64*1024), 1024*1024)
 		for scanner.Scan() {
@@ -444,6 +446,8 @@ func (acceptor *openvpnAcceptor) start(ctx context.Context) error {
 	go func() {
 		err := command.Wait()
 		_ = writer.Close()
+		// NOTE: The last lines hold the reason of the exit, explain reads it after this.
+		<-scanned
 		if err != nil {
 			finished <- fmt.Errorf("process '%v' exited: %w", command.Path, err)
 		} else {
