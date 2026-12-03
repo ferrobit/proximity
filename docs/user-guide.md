@@ -835,6 +835,10 @@ The 🎨 button in the header opens the theme menu; the choice is stored in the 
 A theme sets the colors, the font family, the corner radius (pill buttons in Material 3,
 X and LinkedIn), the header, the side menu and the colors of the rule and config editors.
 Fonts are not downloaded: a missing font falls back to the system one.
+In a dark theme the side menu never has the color of the page: where the palette paints both
+alike, the menu gets a lighter surface with a hint of the primary color, a border on its
+right edge and a colored mark at the selected item. High contrast themes keep their colors
+and get the border only.
 *Load VS Code theme…* adds a `.json` color theme of Visual Studio Code (several files of one
 extension, with `include` and `package.json`, at once).
 

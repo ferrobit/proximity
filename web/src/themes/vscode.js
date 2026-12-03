@@ -32,6 +32,9 @@ const contrastDefaults = {
   hcLight: { contrastBorder: '#0f4a85', contrastActiveBorder: '#006bbd' }
 }
 const includeDepth = 16
+const mixSteps = 50
+const siderTint = 0.5
+const siderContrast = { surface: 1.22, border: 1.3, selected: 1.3, hover: 1.1, text: 4.5, selectedText: 3 }
 
 export function parseJsonc(text) {
   const source = String(text).replace(/^﻿/, '')
@@ -174,6 +177,43 @@ export function saturation(color) {
   return (high - low) / (1 - Math.abs(2 * lightness - 1))
 }
 
+export function mixColors(first, second, amount) {
+  const mix = (name) => first[name] * (1 - amount) + second[name] * amount
+  return { r: mix('r'), g: mix('g'), b: mix('b'), a: 1 }
+}
+
+export function distinct(color, base, ink, minimum) {
+  let result = color
+  for (let step = 1; step <= mixSteps && contrast(result, base) < minimum; step++) result = mixColors(color, ink, step / mixSteps)
+  return result
+}
+
+// NOTE: A dark theme often paints the side bar with the color of the page. The side bar is lifted
+// to a surface of its own with a hint of the primary color, gets a border, and its marks follow it.
+export function raiseSider(source) {
+  const layout = parseColor(source.layout)
+  const text = parseColor(source.text)
+  const primary = parseColor(source.primary)
+  const sider = distinct(parseColor(source.sider), layout, mixColors(text, primary, siderTint), siderContrast.surface)
+  const over = (value, fallback) => blend(value, sider) || fallback
+  const selected = distinct(over(source.selected, sider), sider, primary, siderContrast.selected)
+  const label = (value, background, minimum) => formatColor(distinct(over(value, text), background, text, minimum))
+  return {
+    sider: formatColor(sider),
+    border: formatColor(distinct(over(source.border, sider), sider, text, siderContrast.border)),
+    accent: formatColor(distinct(primary, selected, text, siderContrast.selectedText)),
+    menu: {
+      colorItemBg: formatColor(sider),
+      colorSubItemBg: formatColor(sider),
+      colorItemText: label(source.itemText, sider, siderContrast.text),
+      colorItemTextHover: label(source.hoverText || source.itemText, sider, siderContrast.text),
+      colorItemTextSelected: label(source.selectedText || source.primary, selected, siderContrast.selectedText),
+      colorItemBgSelected: formatColor(selected),
+      colorItemBgHover: formatColor(distinct(over(source.hover, sider), sider, text, siderContrast.hover))
+    }
+  }
+}
+
 function sameColor(first, second) {
   return Math.abs(first.r - second.r) + Math.abs(first.g - second.g) + Math.abs(first.b - second.b) < 12
 }
@@ -229,11 +269,18 @@ export function convertTheme(source, options = {}) {
   const layout = opaque('panel.background', 'sideBar.background', 'editorGroupHeader.tabsBackground') || formatColor(background)
   const text = opaque('foreground', 'editor.foreground') || (dark ? '#cccccc' : '#333333')
   const primary = pickPrimary(colors, background)
-  const sider = opaque('sideBar.background', 'activityBar.background') || layout
-  const siderColor = parseColor(sider)
+  const flat = opaque('sideBar.background', 'activityBar.background') || layout
+  const siderColor = parseColor(flat)
   const selection = ['list.activeSelectionBackground', 'list.inactiveSelectionBackground', 'editor.background']
     .map((name) => blend(colors[name], siderColor)).find((color) => color && !sameColor(color, siderColor))
-  const header = opaque('titleBar.activeBackground', 'activityBar.background') || sider
+  const raised = dark && !colors.contrastBorder ? raiseSider({
+    sider: flat, layout, text, primary, border: pick('sideBar.border', 'panel.border', 'editorGroup.border'),
+    itemText: pick('sideBar.foreground', 'foreground'), hoverText: pick('list.hoverForeground'),
+    selectedText: pick('list.activeSelectionForeground', 'sideBar.foreground', 'foreground') || text,
+    selected: selection ? formatColor(selection) : hexAlpha(primary, 0.25), hover: pick('list.hoverBackground')
+  }) : null
+  const sider = raised ? raised.sider : flat
+  const header = opaque('titleBar.activeBackground', 'activityBar.background') || flat
   const headerText = opaque('titleBar.activeForeground', 'activityBar.foreground', 'foreground') || text
   const token = {
     colorPrimary: primary,
@@ -260,7 +307,7 @@ export function convertTheme(source, options = {}) {
   if (contrast(parseColor('#ffffff'), parseColor(primary)) < 3) token.colorTextLightSolid = formatColor(solid)
   const input = opaque('input.background')
   const field = input ? { colorBgContainer: input } : {}
-  const menu = {
+  const menu = raised ? raised.menu : {
     colorItemBg: sider,
     colorSubItemBg: sider,
     colorItemText: opaque('sideBar.foreground', 'foreground') || text,
@@ -269,7 +316,19 @@ export function convertTheme(source, options = {}) {
     colorItemBgSelected: selection ? formatColor(selection) : hexAlpha(primary, 0.25)
   }
   const hover = opaque('list.hoverBackground')
-  if (hover) menu.colorItemBgHover = hover
+  if (hover && !raised) menu.colorItemBgHover = hover
+  const chrome = {
+    header,
+    headerText,
+    headerStrong: headerText,
+    headerMuted: opaque('titleBar.inactiveForeground', 'descriptionForeground') || headerText,
+    sider,
+    siderTrigger: raised ? sider : opaque('sideBarSectionHeader.background', 'activityBar.background') || header,
+    siderTriggerText: raised ? menu.colorItemText : opaque('sideBarSectionHeader.foreground', 'activityBar.foreground', 'foreground') || text
+  }
+  const siderBorder = raised ? raised.border : dark ? opaque('contrastBorder') : null
+  if (siderBorder) chrome.siderBorder = siderBorder
+  if (raised) chrome.siderAccent = raised.accent
   return {
     id: options.id || '',
     name: options.name || source.name,
@@ -277,15 +336,7 @@ export function convertTheme(source, options = {}) {
     dark,
     token,
     components: { Input: field, InputNumber: field, Select: field, Menu: menu, Layout: { colorBgHeader: sider, colorBgBody: layout, colorBgTrigger: header } },
-    chrome: {
-      header,
-      headerText,
-      headerStrong: headerText,
-      headerMuted: opaque('titleBar.inactiveForeground', 'descriptionForeground') || headerText,
-      sider,
-      siderTrigger: opaque('sideBarSectionHeader.background', 'activityBar.background') || header,
-      siderTriggerText: opaque('sideBarSectionHeader.foreground', 'activityBar.foreground', 'foreground') || text
-    },
+    chrome,
     syntax: syntaxColors(source.tokenColors || [], background)
   }
 }

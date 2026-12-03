@@ -42,6 +42,17 @@
     `--dns <web container>`. `make stand-tools` retook both pictures.
 - [ ] **Retake `themes.png` and `themes-menu.png` on a real stand**
   - Not taken by any script: they were taken in a sandbox (fake `ip` and `mihomo`, no traffic).
+  - `themes.png` was taken again in the sandbox on 2026-12-03 (raised side menu of the dark
+    themes, new logo); `themes-menu.png` is still the old one.
+- [x] **Dark themes: the side menu has the color of the page**
+  - Done 2026-12-03: 19 of 23 bundled dark themes painted the side menu and the page alike
+    (contrast 1.00), 2 more nearly alike (below 1.1). `raiseSider` in
+    `web/src/themes/vscode.js` (used by `design.js` and by loaded VS Code themes) lifts the
+    menu to contrast 1.22 against the page with a hint of the primary color, adds a border
+    (`--sider-border`), a mark at the selected item (`--sider-accent`), and keeps the
+    selected and hovered items and the texts readable on the new surface. Light themes, the
+    built-in Dark and Human Interface Dark keep their colors; high contrast gets the border.
+    Tests: `make test-web` (29).
 - [x] **Themes of design systems and the theme menu**
   - Done: `web/src/themes/design.js` turns compact palettes into themes: Primer, Material 3,
     Fluent 2, Apple HIG, Atlassian, Geist, Catppuccin, Rosé Pine, Nord, Dracula, Tokyo Night,

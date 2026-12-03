@@ -5,8 +5,8 @@ import { arcThemes, bundledThemes, proximityThemes, standardThemes, themeCategor
 import { designGroups, designPalettes, designTheme, designThemes, readable, syntaxAccents } from './design.js'
 import { addThemes, customId, libraryKey, libraryThemes, readLibrary, readSelection, removeTheme, selectionKey, writeSelection } from './library.js'
 import {
-  baseName, blend, contrast, convertTheme, defaultPrimary, formatColor, parseColor, parseJsonc, pickPrimary, readThemeFiles,
-  resolveTheme, saturation, scopeColor, syntaxColors, syntaxScopes
+  baseName, blend, contrast, convertTheme, defaultPrimary, distinct, formatColor, mixColors, parseColor, parseJsonc, pickPrimary,
+  raiseSider, readThemeFiles, resolveTheme, saturation, scopeColor, syntaxColors, syntaxScopes
 } from './vscode.js'
 
 const folder = new URL('.', import.meta.url).pathname
@@ -14,6 +14,27 @@ const folder = new URL('.', import.meta.url).pathname
 function texts(group) {
   return Object.fromEntries(readdirSync(folder + group).filter((name) => name.endsWith('.json'))
     .map((name) => [name, readFileSync(`${folder}${group}/${name}`, 'utf8')]))
+}
+
+function ratio(first, second) {
+  return contrast(parseColor(first), parseColor(second))
+}
+
+// NOTE: The limits are those of raiseSider; a color is rounded to a byte, so a hair is allowed.
+function assertRaisedSider(theme, layout, name) {
+  const menu = theme.components.Menu
+  assert.equal(menu.colorItemBg, theme.chrome.sider, name)
+  assert.equal(menu.colorSubItemBg, theme.chrome.sider, name)
+  assert.equal(theme.chrome.siderTrigger, theme.chrome.sider, name)
+  assert.equal(theme.chrome.siderTriggerText, menu.colorItemText, name)
+  assert.ok(ratio(theme.chrome.sider, layout) >= 1.2, `${name} side bar`)
+  assert.ok(ratio(theme.chrome.siderBorder, theme.chrome.sider) >= 1.28, `${name} side bar border`)
+  assert.ok(ratio(menu.colorItemBgSelected, theme.chrome.sider) >= 1.28, `${name} selected item`)
+  assert.ok(ratio(menu.colorItemBgHover, theme.chrome.sider) >= 1.08, `${name} hovered item`)
+  assert.ok(ratio(menu.colorItemText, theme.chrome.sider) >= 4.4, `${name} item text`)
+  assert.ok(ratio(menu.colorItemTextHover, theme.chrome.sider) >= 4.4, `${name} hovered item text`)
+  assert.ok(ratio(menu.colorItemTextSelected, menu.colorItemBgSelected) >= 2.95, `${name} selected item text`)
+  assert.ok(ratio(theme.chrome.siderAccent, menu.colorItemBgSelected) >= 2.95, `${name} accent`)
 }
 
 function memoryStorage(failWrite) {
@@ -141,8 +162,9 @@ test('convertTheme maps a dark theme', () => {
   assert.equal(theme.token.colorBorder, '#ffffff20')
   assert.equal(theme.token.colorTextLightSolid, undefined)
   assert.equal(theme.components.Input.colorBgContainer, '#3c3c3c')
-  assert.equal(theme.components.Menu.colorItemBgSelected, '#37373d')
+  assertRaisedSider(theme, '#252526', 'Sample')
   assert.equal(theme.components.Menu.colorItemBgHover, '#2a2d2e')
+  assert.equal(theme.components.Layout.colorBgHeader, theme.chrome.sider)
   assert.equal(theme.chrome.header, '#3c3c3c')
   assert.equal(theme.syntax.comment, '#6a9955')
 })
@@ -153,14 +175,22 @@ test('convertTheme guesses the type and fills gaps', () => {
   assert.equal(light.token.colorPrimary, defaultPrimary)
   assert.match(light.components.Menu.colorItemBgSelected, /^#0e9f97[0-9a-f]{2}$/)
   assert.deepEqual(light.components.Input, {})
+  assert.equal(light.chrome.sider, '#fafafa')
+  assert.equal(light.chrome.siderBorder, undefined)
+  assert.equal(light.chrome.siderAccent, undefined)
   const dark = convertTheme({ name: 'Night', colors: { 'editor.background': '#101010' } })
   assert.equal(dark.dark, true)
   assert.deepEqual(dark.syntax, {})
+  assertRaisedSider(dark, '#101010', 'Night')
+  assert.equal(dark.chrome.header, '#101010')
   const empty = convertTheme({ name: 'Empty', type: 'dark', colors: {} })
   assert.equal(empty.token.colorBgContainer, '#1e1e1e')
   const contrastDark = convertTheme({ name: 'HC', type: 'hcDark', colors: { 'editor.background': '#000000' } })
   assert.equal(contrastDark.token.colorPrimary, '#f38518')
   assert.equal(contrastDark.token.colorBorder, '#6fc3df')
+  assert.equal(contrastDark.chrome.sider, '#000000')
+  assert.equal(contrastDark.chrome.siderBorder, '#6fc3df')
+  assert.equal(contrastDark.chrome.siderAccent, undefined)
   const pale = convertTheme({ name: 'Pale', type: 'dark', colors: { 'editor.background': '#21252b', 'activityBarBadge.background': '#d7dae0' } })
   assert.equal(pale.token.colorPrimary, '#d7dae0')
   assert.equal(pale.token.colorTextLightSolid, '#21252b')
@@ -180,6 +210,8 @@ test('bundled themes convert completely', () => {
       assert.match(theme.token[name], hex, `${entry.name} ${name}`)
     }
     for (const value of Object.values(theme.chrome)) assert.match(value, hex, entry.name)
+    if (entry.type === 'dark') assertRaisedSider(theme, theme.token.colorBgLayout, entry.name)
+    else assert.equal(theme.chrome.siderAccent, undefined, entry.name)
     assert.ok(Object.keys(theme.syntax).length >= 15, entry.name)
     for (const name of Object.keys(theme.syntax)) assert.ok(name in syntaxScopes)
   }
@@ -243,6 +275,8 @@ test('design palettes convert to complete readable themes', () => {
     for (const name of ['header', 'headerText', 'headerMuted', 'sider', 'siderTrigger', 'siderTriggerText']) {
       assert.match(theme.chrome[name], hex, `${theme.id} ${name}`)
     }
+    if (theme.dark) assertRaisedSider(theme, theme.token.colorBgLayout, theme.id)
+    else assert.deepEqual([theme.chrome.siderBorder, theme.chrome.siderAccent, theme.chrome.siderTrigger], ['transparent', 'transparent', theme.chrome.header], theme.id)
     assert.deepEqual(Object.keys(theme.syntax).sort(), Object.keys(syntaxAccents).sort())
     const background = parseColor(theme.token.colorBgContainer)
     const text = parseColor(theme.token.colorTextBase)
@@ -265,8 +299,15 @@ test('designTheme maps palette options', () => {
   assert.equal(theme.id, 'x:dim')
   assert.equal(theme.components.Button.borderRadius, 999)
   assert.equal(theme.components.Menu.radiusItem, 20)
-  assert.equal(theme.components.Menu.colorItemBgSelected, formatColor(blend('#f7f9f91a', parseColor('#15202b'))))
+  assert.notEqual(theme.chrome.sider, '#15202b')
   assert.equal(theme.chrome.headerBorder, '#38444d')
+  const day = designTheme(designPalettes.find((item) => item.group === 'x' && item.key === 'default'))
+  assert.equal(day.chrome.sider, '#ffffff')
+  assert.equal(day.components.Menu.colorItemBgSelected, formatColor(blend('#0f14191a', parseColor('#ffffff'))))
+  const apple = designTheme(designPalettes.find((item) => item.group === 'apple' && item.dark))
+  assert.equal(apple.chrome.sider, '#1c1c1e')
+  assert.equal(apple.components.Menu.colorItemBgSelected, '#0a84ff')
+  assert.equal(apple.components.Menu.colorItemTextSelected, '#ffffff')
   const plain = designTheme({ ...base, key: 'plain', font: '', buttonRadius: 0, menuRadius: 0, headerBorder: '', headerMuted: '', accents: null, primary: '#ffffff', onPrimary: '' })
   assert.deepEqual(plain.components.Button, {})
   assert.equal(plain.components.Menu.radiusItem, undefined)
@@ -278,6 +319,33 @@ test('designTheme maps palette options', () => {
   const nord = designTheme({ ...designPalettes.find((item) => item.group === 'nord' && !item.dark), info: '', link: '' })
   assert.equal(nord.token.colorInfo, nord.token.colorPrimary)
   assert.equal(nord.token.colorLink, nord.token.colorPrimary)
+})
+
+test('raiseSider lifts the side bar of a dark theme off the page', () => {
+  assert.deepEqual(mixColors(parseColor('#000000'), parseColor('#ffffff'), 0.5), { r: 127.5, g: 127.5, b: 127.5, a: 1 })
+  const page = parseColor('#101010')
+  assert.deepEqual(distinct(parseColor('#404040'), page, parseColor('#ffffff'), 1.2), parseColor('#404040'))
+  assert.ok(contrast(distinct(page, page, parseColor('#ffffff'), 1.2), page) >= 1.2)
+  assert.deepEqual(distinct(page, page, page, 1.2), page)
+  const bare = raiseSider({ sider: '#101010', layout: '#101010', text: '#e0e0e0', primary: '#3080ff' })
+  const theme = { chrome: { sider: bare.sider, siderBorder: bare.border, siderAccent: bare.accent, siderTrigger: bare.sider,
+    siderTriggerText: bare.menu.colorItemText }, components: { Menu: bare.menu } }
+  assertRaisedSider(theme, '#101010', 'bare')
+  assert.equal(bare.menu.colorItemText, '#e0e0e0')
+  const tint = parseColor(bare.sider)
+  assert.ok(tint.b > tint.r, 'the side bar takes a hint of the primary color')
+  const kept = raiseSider({
+    sider: '#303038', layout: '#101010', text: '#e0e0e0', primary: '#3080ff', border: '#ffffff40', itemText: '#555560',
+    hoverText: '#ffffff', selectedText: '#101010', selected: '#3080ff', hover: '#ffffff20'
+  })
+  assert.equal(kept.sider, '#303038')
+  assert.equal(kept.border, formatColor(blend('#ffffff40', '#303038')))
+  assert.equal(kept.menu.colorItemBgSelected, '#3080ff')
+  assert.equal(kept.menu.colorItemTextSelected, '#101010')
+  assert.equal(kept.menu.colorItemTextHover, '#ffffff')
+  assert.equal(kept.menu.colorItemBgHover, formatColor(blend('#ffffff20', '#303038')))
+  assert.notEqual(kept.menu.colorItemText, '#555560')
+  assert.ok(ratio(kept.menu.colorItemText, kept.sider) >= 4.4)
 })
 
 test('readable darkens faint accents toward the text color', () => {

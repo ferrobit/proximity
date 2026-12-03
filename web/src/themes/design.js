@@ -1,4 +1,4 @@
-import { blend, contrast, formatColor, parseColor } from './vscode.js'
+import { blend, contrast, formatColor, parseColor, raiseSider } from './vscode.js'
 
 export const designGroups = [
   { key: 'primer', title: 'Primer', category: 'design', source: 'https://primer.style/foundations/color', license: 'MIT' },
@@ -298,9 +298,14 @@ export function designTheme(palette) {
   const surface = formatColor(blend(palette.surface, null))
   const solid = (value, base = surface) => (value ? formatColor(blend(value, base)) : null)
   const text = solid(palette.text)
-  const sider = solid(palette.sider, palette.layout)
   const header = solid(palette.header, palette.layout)
   const primary = solid(palette.primary)
+  const flat = solid(palette.sider, palette.layout)
+  const raised = palette.dark ? raiseSider({
+    sider: flat, layout: solid(palette.layout), text, primary, border: palette.divider || palette.border, itemText: palette.siderText,
+    selectedText: palette.selectedText, selected: palette.selected, hover: palette.hover
+  }) : null
+  const sider = raised ? raised.sider : flat
   const token = {
     colorPrimary: primary,
     colorInfo: solid(palette.info) || primary,
@@ -322,7 +327,7 @@ export function designTheme(palette) {
   if (palette.font) token.fontFamily = palette.font
   if (contrast(parseColor('#ffffff'), parseColor(primary)) < 3) token.colorTextLightSolid = solid(palette.onPrimary) || surface
   const control = palette.buttonRadius ? { borderRadius: palette.buttonRadius, borderRadiusLG: palette.buttonRadius, borderRadiusSM: palette.buttonRadius } : {}
-  const menu = {
+  const menu = raised ? raised.menu : {
     colorItemBg: sider,
     colorSubItemBg: sider,
     colorItemText: solid(palette.siderText, sider) || text,
@@ -351,8 +356,10 @@ export function designTheme(palette) {
       headerMuted: solid(palette.headerMuted || palette.headerText, header),
       headerBorder: palette.headerBorder ? solid(palette.headerBorder, header) : 'transparent',
       sider,
-      siderTrigger: header,
-      siderTriggerText: solid(palette.headerText, header)
+      siderBorder: raised ? raised.border : 'transparent',
+      siderAccent: raised ? raised.accent : 'transparent',
+      siderTrigger: raised ? sider : header,
+      siderTriggerText: raised ? menu.colorItemText : solid(palette.headerText, header)
     },
     syntax
   }

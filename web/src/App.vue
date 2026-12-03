@@ -158,7 +158,7 @@ const sections = [
 const aliases = { endpoints: 'outbounds', filters: 'routes', fallbacks: 'routes', users: 'settings' }
 const roleColors = { administrator: 'red', operator: 'blue', user: 'green' }
 const year = new Date().getFullYear()
-const chromeDefaults = { header: '#0b1f2a', headerText: '#e6f4f3', headerStrong: '#fff', headerMuted: '#b9d8d6', headerBorder: 'transparent' }
+const chromeDefaults = { header: '#0b1f2a', headerText: '#e6f4f3', headerStrong: '#fff', headerMuted: '#b9d8d6', headerBorder: 'transparent', siderBorder: 'transparent', siderAccent: 'transparent' }
 const collapsed = ref(false)
 const section = ref('dashboard')
 const overview = ref(null)
@@ -184,8 +184,8 @@ const chromeStyle = computed(() => {
   const chrome = { ...chromeDefaults, ...activeTheme.value.chrome }
   return {
     '--header-bg': chrome.header, '--header-text': chrome.headerText, '--header-strong': chrome.headerStrong,
-    '--header-muted': chrome.headerMuted, '--header-border': chrome.headerBorder, '--sider-bg': chrome.sider, '--sider-trigger-bg': chrome.siderTrigger,
-    '--sider-trigger-text': chrome.siderTriggerText
+    '--header-muted': chrome.headerMuted, '--header-border': chrome.headerBorder, '--sider-bg': chrome.sider, '--sider-border': chrome.siderBorder, '--sider-accent': chrome.siderAccent,
+    '--sider-trigger-bg': chrome.siderTrigger, '--sider-trigger-text': chrome.siderTriggerText
   }
 })
 const broken = computed(() => {
@@ -377,8 +377,12 @@ onUnmounted(() => {
 .header-user { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .header-user :deep(.header-button) { color: var(--header-text) !important; }
 .themed-sider { background: var(--sider-bg); }
+.themed-sider::after { content: ''; position: absolute; top: 0; bottom: 0; inset-inline-end: 0; width: 1px; background: var(--sider-border); pointer-events: none; }
 .themed-sider :deep(.ant-menu-inline) { border-inline-end: none; }
-.themed-sider :deep(.ant-layout-sider-trigger) { background: var(--sider-trigger-bg); color: var(--sider-trigger-text); }
+.themed-sider :deep(.ant-menu-item-selected::before) { content: ''; position: absolute; inset-inline-start: 6px; top: 50%; width: 3px; height: 18px;
+  margin-top: -9px; border-radius: 3px; background: var(--sider-accent); }
+.themed-sider :deep(.ant-layout-sider-trigger) { background: var(--sider-trigger-bg); color: var(--sider-trigger-text);
+  box-shadow: inset -1px 0 0 var(--sider-border), inset 0 1px 0 var(--sider-border); }
 .content { padding: 24px; }
 .problems { margin-bottom: 16px; }
 .footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 12px 24px; font-size: 12px; opacity: .75; }
