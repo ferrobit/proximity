@@ -9,8 +9,13 @@ Terse on purpose. One line per trap. Add a line when something new fails.
   2000-entry cap: list `internal`, `web/src`, `scripts`, `docs` separately.
 - Write back with `expectedMtimeMs`; check with one listing. Many PNG files in one call hit
   the wall-clock timeout: write pictures and code in separate calls.
-- No shell on the user's machine (`rm`, `mv`, `chmod`, `git`): give a one-line command;
-  call scripts as `bash file.sh`. `Makefile` is protected: edit `makefile.mk`.
+- Shell on the user's machine: Remote Control (git, commits, `make test-web`). It runs inside
+  a Docker container (Arch, passwordless `sudo pacman`): rsync and Go are installed since
+  2026-12-05, Docker cannot run there (no capabilities, no socket), so no `make screenshot`
+  and no stands; the host resolver answers every name with fake-IP. Folder tools still
+  cannot `rm`, `mv`, `chmod`. `Makefile` is protected: edit `makefile.mk`.
+- `make coverage-docs` there fails two server tests (TODO, "Build"): count in the sandbox
+  (`go test -coverprofile`, `bash scripts/coverage.sh <report>`) and write the documents back.
 - Computer off: keep working in the copy, deliver an archive, write when it is back.
 - After writing a file just copied to outputs the old version may arrive: `sync`, wait,
   write, stage back, `cmp`.

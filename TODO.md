@@ -831,6 +831,16 @@ document `proximity-openvpn-test-report.md`.
 
 ## Build
 
+- [ ] **`make test-web` fails the two logo tests**
+  - Found 2026-12-05: `web/src/logo.test.js` reads `docs/images/logo-*.svg`, but `SYNC` in
+    `makefile.mk` leaves `/docs` out of the build copy: `ENOENT`, 28 of 30 pass. `npm test` in
+    `web/` of the working tree passes (30). Copy `docs/images/logo-*.svg` into the build copy
+    or keep the two pictures next to the test.
+- [ ] **Two server tests depend on the machine**
+  - Found 2026-12-05 on a machine captured by Proximity and without a route to `1.1.1.1`:
+    `TestServer_Outbounds` expects `outbounds_up` 1 and gets 0, `TestServer_Inspect` expects
+    the resolver `system` to fail on `good.test` and gets fake-IP `198.18.0.37`. Both pass in
+    a clean sandbox. Give them a fake probe target and `Options.Resolve`.
 - [x] **One Go version for the tests and the image**
   - Done: `go 1.27.0` and `toolchain go1.27.4` in `go.mod`, the image builds
     with `golang:1.27.4-bookworm`; an older local `go` downloads 1.27.4 itself.
