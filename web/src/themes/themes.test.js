@@ -321,6 +321,22 @@ test('designTheme maps palette options', () => {
   assert.equal(nord.token.colorLink, nord.token.colorPrimary)
 })
 
+test('built-in themes: the dark one has a raised side bar', () => {
+  const [system, light, dark] = proximityThemes
+  assert.deepEqual([system.id, light.id, dark.id], ['system', 'light', 'dark'])
+  assert.equal(system.system, true)
+  assert.deepEqual([light.components, light.chrome], [{}, {}])
+  assert.equal(dark.dark, true)
+  assertRaisedSider(dark, '#000000', 'Dark')
+  assert.ok(ratio(dark.chrome.sider, '#000000') >= 1.5, 'the side bar stands out on the black page')
+  assert.ok(ratio(dark.chrome.sider, '#0b1f2a') >= 1.2, 'the side bar differs from the header')
+  assert.equal(dark.components.Menu.colorItemBgSelected, defaultPrimary)
+  assert.equal(dark.components.Menu.colorItemTextSelected, '#ffffff')
+  assert.equal(dark.components.Layout.colorBgHeader, dark.chrome.sider)
+  assert.equal(dark.components.Layout.colorBgTrigger, dark.chrome.sider)
+  for (const value of Object.values(dark.chrome)) assert.match(value, hex)
+})
+
 test('raiseSider lifts the side bar of a dark theme off the page', () => {
   assert.deepEqual(mixColors(parseColor('#000000'), parseColor('#ffffff'), 0.5), { r: 127.5, g: 127.5, b: 127.5, a: 1 })
   const page = parseColor('#101010')

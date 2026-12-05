@@ -1,5 +1,5 @@
 import { designGroups, designThemes } from './design.js'
-import { convertTheme, defaultPrimary, parseJsonc, resolveTheme } from './vscode.js'
+import { convertTheme, defaultPrimary, parseJsonc, raiseSider, resolveTheme } from './vscode.js'
 
 export const standardThemes = [
   { file: 'light_modern.json', name: 'Light Modern', type: 'light' },
@@ -35,10 +35,24 @@ export const themeGroups = [
   { key: 'custom', title: 'Loaded' }
 ]
 
+// NOTE: The page of the built-in dark theme is black; its side menu is a lighter shade of the header color.
+const darkSider = raiseSider({
+  sider: '#143543', layout: '#000000', text: '#ffffff', primary: defaultPrimary, border: '#265565', itemText: '#ffffffbf',
+  hoverText: '#ffffff', selectedText: '#ffffff', selected: defaultPrimary, hover: '#ffffff17'
+})
+
 export const proximityThemes = [
   { id: 'system', name: 'System', group: 'proximity', system: true },
   { id: 'light', name: 'Light', group: 'proximity', dark: false, token: { colorPrimary: defaultPrimary }, components: {}, chrome: {}, syntax: {} },
-  { id: 'dark', name: 'Dark', group: 'proximity', dark: true, token: { colorPrimary: defaultPrimary }, components: {}, chrome: {}, syntax: {} }
+  {
+    id: 'dark', name: 'Dark', group: 'proximity', dark: true, token: { colorPrimary: defaultPrimary },
+    components: { Menu: darkSider.menu, Layout: { colorBgHeader: darkSider.sider, colorBgTrigger: darkSider.sider } },
+    chrome: {
+      sider: darkSider.sider, siderBorder: darkSider.border, siderAccent: darkSider.accent, siderTrigger: darkSider.sider,
+      siderTriggerText: darkSider.menu.colorItemText
+    },
+    syntax: {}
+  }
 ]
 
 export function bundledThemes(group, entries, texts) {

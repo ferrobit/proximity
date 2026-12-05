@@ -837,8 +837,9 @@ X and LinkedIn), the header, the side menu and the colors of the rule and config
 Fonts are not downloaded: a missing font falls back to the system one.
 In a dark theme the side menu never has the color of the page: where the palette paints both
 alike, the menu gets a lighter surface with a hint of the primary color, a border on its
-right edge and a colored mark at the selected item. High contrast themes keep their colors
-and get the border only.
+right edge and a colored mark at the selected item. The built-in *Dark* has a side menu in a
+lighter shade of its header on the black page. High contrast themes keep their colors and
+get the border only.
 *Load VS Code theme…* adds a `.json` color theme of Visual Studio Code (several files of one
 extension, with `include` and `package.json`, at once).
 

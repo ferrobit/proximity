@@ -44,6 +44,14 @@
   - Not taken by any script: they were taken in a sandbox (fake `ip` and `mihomo`, no traffic).
   - `themes.png` was taken again in the sandbox on 2026-12-03 (raised side menu of the dark
     themes, new logo); `themes-menu.png` is still the old one.
+- [x] **Built-in Dark: the side menu is nearly black on the black page**
+  - Done 2026-12-05: the theme *Dark* (also behind *System*) was left out on 2026-12-03: its
+    side menu `#001529` had contrast 1.14 against the page and looked black on a usual
+    monitor. `proximityThemes` in `web/src/themes/catalog.js` gives it a side menu `#143543`
+    (contrast 1.62 against the page, 1.30 against the header) through `raiseSider`, with the
+    border and the mark of the other dark themes; the selected item keeps the primary color.
+    `themes.png` taken again in the sandbox, `dashboard-dark.png`, `outbounds-dark.png` and
+    `connection-map-dark.png` with `make screenshot`. Tests: `make test-web` (30).
 - [x] **Dark themes: the side menu has the color of the page**
   - Done 2026-12-03: 19 of 23 bundled dark themes painted the side menu and the page alike
     (contrast 1.00), 2 more nearly alike (below 1.1). `raiseSider` in
