@@ -16,6 +16,9 @@
 
 ## UI themes
 
+- [ ] **Retake the pictures of the built-in dark theme**
+  - `dashboard-dark.png`, `outbounds-dark.png` and `connection-map-dark.png` show the old side
+    menu: `make screenshot dashboard-dark outbounds-dark connection-map-dark` (needs Docker).
 - [x] **Logo for light and dark themes**
   - Done: `docs/images/logo-dark.svg|png` (dark tile, replaces `logo.svg|png`) and
     `logo-light.svg|png` (light tile `#eaf7f6`, arcs `#0e9f97`, dot `#f59a23`). The header
@@ -50,8 +53,7 @@
     monitor. `proximityThemes` in `web/src/themes/catalog.js` gives it a side menu `#143543`
     (contrast 1.62 against the page, 1.30 against the header) through `raiseSider`, with the
     border and the mark of the other dark themes; the selected item keeps the primary color.
-    `themes.png` taken again in the sandbox, `dashboard-dark.png`, `outbounds-dark.png` and
-    `connection-map-dark.png` with `make screenshot`. Tests: `make test-web` (30).
+    `themes.png` taken again in the sandbox. Tests: `make test-web` (30).
 - [x] **Dark themes: the side menu has the color of the page**
   - Done 2026-12-03: 19 of 23 bundled dark themes painted the side menu and the page alike
     (contrast 1.00), 2 more nearly alike (below 1.1). `raiseSider` in
