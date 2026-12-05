@@ -16,9 +16,6 @@
 
 ## UI themes
 
-- [ ] **Retake the pictures of the built-in dark theme**
-  - `dashboard-dark.png`, `outbounds-dark.png` and `connection-map-dark.png` show the old side
-    menu: `make screenshot dashboard-dark outbounds-dark connection-map-dark` (needs Docker).
 - [x] **Logo for light and dark themes**
   - Done: `docs/images/logo-dark.svg|png` (dark tile, replaces `logo.svg|png`) and
     `logo-light.svg|png` (light tile `#eaf7f6`, arcs `#0e9f97`, dot `#f59a23`). The header
@@ -47,6 +44,11 @@
   - Not taken by any script: they were taken in a sandbox (fake `ip` and `mihomo`, no traffic).
   - `themes.png` was taken again in the sandbox on 2026-12-03 (raised side menu of the dark
     themes, new logo); `themes-menu.png` is still the old one.
+- [x] **Retake the pictures of the built-in dark theme**
+  - Done 2026-12-05: `scripts/screenshots.sh dashboard-dark outbounds-dark connection-map-dark`
+    in the sandbox took the three pictures with the new side menu (stand of two instances,
+    300 s of traffic). The image was put together by hand on `ubuntu:24.04` without
+    AmneziaWG (not needed: "AWG NL" is stopped in the pictures), see AGENTS.md "Sandbox".
 - [x] **Built-in Dark: the side menu is nearly black on the black page**
   - Done 2026-12-05: the theme *Dark* (also behind *System*) was left out on 2026-12-03: its
     side menu `#001529` had contrast 1.14 against the page and looked black on a usual

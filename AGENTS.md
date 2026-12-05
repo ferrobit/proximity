@@ -44,6 +44,12 @@ Terse on purpose. One line per trap. Add a line when something new fails.
 - Docker daemon gone after a pause: `rm -f /var/run/docker.pid`, start `dockerd`.
 - Debian mirrors blocked, Ubuntu `archive.ubuntu.com` open: build with `BASE_IMAGE` = ubuntu:24.04
   (proxy CA, https sources, `Acquire::https::Proxy`), `docker build --network=host`.
+- Screenshots in the sandbox (the user's Remote Control shell has no Docker): `dockerd &`;
+  build `web/dist` and the binary here, image by hand: `FROM mirror.gcr.io/library/ubuntu:24.04`,
+  `/root/.ccr/ca-bundle.crt` as `Acquire::https::CaInfo`, `Acquire::https::Proxy`, https
+  sources, `docker build --network=host`, mihomo from `metacubex/mihomo`; then
+  `STAND_OFFLINE=1 stand_network_up` and `PROXIMITY_IMAGE=… SCREENSHOT_NETWORK=proximity-stand
+  CHROME=/opt/pw-browsers/chromium-*/chrome-linux64/chrome bash scripts/screenshots.sh <names>`.
 - `tc netem` is missing in the sandbox kernel (`PATHS_DELAY` untested here).
 - No NTP → OpenVPN waits: `STAND_OFFLINE=1` (pair stands too: without it "server starts" fails) (time server with aliases
   `time.cloudflare.com`, `time.google.com`, `pool.ntp.org`); screenshots:
