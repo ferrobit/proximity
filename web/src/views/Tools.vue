@@ -79,7 +79,9 @@
             </template>
             <template v-else-if="column.key === 'quic'">
               <span v-if="!record.quic.error" class="good"><CheckCircleFilled /> {{ ms(record.quic.latency) }}</span>
-              <span v-else class="bad"><CloseCircleFilled /> {{ record.quic.error }}</span>
+              <a-tooltip v-else :title="quicNote(record.quic.error)">
+                <span class="muted">no QUIC</span>
+              </a-tooltip>
             </template>
           </template>
         </a-table>
@@ -189,6 +191,9 @@
             <template v-else-if="column.key === 'status'">
               <template v-if="record.ok">
                 <a-tag>{{ record.status }}</a-tag> <span class="muted small">{{ bytes(record.size) }}</span>
+                <a-tooltip v-if="record.untrusted" :title="certificateNote(record.untrusted)">
+                  <InfoCircleOutlined class="muted certificate-mark" />
+                </a-tooltip>
                 <a-tooltip v-if="record.failed" :title="record.error"><div class="bad small">{{ record.failed }} of {{ record.runs }} failed</div></a-tooltip>
               </template>
             </template>
@@ -205,12 +210,12 @@
 <script setup>
 import { computed, reactive, ref } from 'vue'
 import {
-  AimOutlined, ArrowRightOutlined, CheckCircleFilled, CloseCircleFilled, DesktopOutlined, FieldTimeOutlined, GlobalOutlined, LinkOutlined,
-  SearchOutlined, SendOutlined, StarFilled, ToolOutlined, WifiOutlined
+  AimOutlined, ArrowRightOutlined, CheckCircleFilled, CloseCircleFilled, DesktopOutlined, FieldTimeOutlined, GlobalOutlined,
+  InfoCircleOutlined, LinkOutlined, SearchOutlined, SendOutlined, StarFilled, ToolOutlined, WifiOutlined
 } from '@ant-design/icons-vue'
 import { api } from '../api'
 import { bytes, typeColors, typeLabels } from '../format'
-import { stageSum, stages, timingRows } from '../timing'
+import { certificateNote, quicNote, stageSum, stages, timingRows } from '../timing'
 import { stateTone, toneBadges } from '../states'
 import PingMap from '../components/PingMap.vue'
 
@@ -389,5 +394,6 @@ async function measure() {
 .stage-bar i:last-child { border-radius: 0 3px 3px 0; }
 .small { font-size: 12px; }
 .route-label { margin-right: 6px; }
+.certificate-mark { margin-left: 6px; }
 :deep(.chosen-row) td { background: rgba(27, 175, 122, .08); }
 </style>

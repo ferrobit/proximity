@@ -3,6 +3,7 @@ package tools
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -36,6 +37,7 @@ type Marks struct {
 	Done      time.Duration
 	Status    int
 	Size      int64
+	Untrusted string
 }
 
 type bufferedConn struct {
@@ -232,19 +234,21 @@ func ParsePing(output string) []Reply {
 
 // NOTE: Marks count from started; Handshake stays zero for plain HTTP. The first byte is
 // read before the answer is parsed, so the wait of the server is apart from the transfer.
+// The request measures time, so a certificate that does not pass the check does not fail it:
+// Untrusted names the reason, and the check runs after the last mark.
 func Fetch(ctx context.Context, connection net.Conn, address *url.URL,
 	started time.Time) (Marks, error) {
-	result := Marks{}
+	result, state := Marks{}, tls.ConnectionState{}
 	if deadline, ok := ctx.Deadline(); ok {
 		_ = connection.SetDeadline(deadline)
 	}
 	if address.Scheme == "https" {
 		client := tls.Client(connection, &tls.Config{ServerName: address.Hostname(),
-			RootCAs: rootCAs, NextProtos: []string{"http/1.1"}})
+			InsecureSkipVerify: true, NextProtos: []string{"http/1.1"}})
 		if err := client.HandshakeContext(ctx); err != nil {
 			return result, fmt.Errorf("failed to start TLS with '%v': %w", address.Host, err)
 		}
-		result.Handshake, connection = time.Since(started), client
+		result.Handshake, connection, state = time.Since(started), client, client.ConnectionState()
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, address.String(), nil)
 	if err != nil {
@@ -268,7 +272,31 @@ func Fetch(ctx context.Context, connection net.Conn, address *url.URL,
 		return result, fmt.Errorf("failed to read body of '%v': %w", address.Host, err)
 	}
 	result.Done = time.Since(started)
+	result.Untrusted = checkChain(state, address.Hostname())
 	return result, nil
+}
+
+// NOTE: A browser may trust a certificate that this check does not: it has a store of its
+// own and fetches an intermediate certificate that the server did not send.
+func checkChain(state tls.ConnectionState, host string) string {
+	if len(state.PeerCertificates) == 0 {
+		return ""
+	}
+	var unknown x509.UnknownAuthorityError
+	options := x509.VerifyOptions{Roots: rootCAs, DNSName: host, Intermediates: x509.NewCertPool()}
+	for _, certificate := range state.PeerCertificates[1:] {
+		options.Intermediates.AddCert(certificate)
+	}
+	last := state.PeerCertificates[len(state.PeerCertificates)-1]
+	if _, err := state.PeerCertificates[0].Verify(options); err == nil {
+		return ""
+	} else if !errors.As(err, &unknown) {
+		return strings.TrimPrefix(err.Error(), "x509: ")
+	} else if issuer := cmp.Or(last.Issuer.CommonName, last.Issuer.String()); issuer == "" {
+		return "the issuer of the certificate is not known"
+	} else {
+		return fmt.Sprintf("the issuer '%v' of the certificate is not known", issuer)
+	}
 }
 
 func lookupStream(ctx context.Context, dialFunc DialFunc, server config.DNSServer, name string,

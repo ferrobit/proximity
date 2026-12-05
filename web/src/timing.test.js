@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { median, stageSum, summarize, timingRows } from './timing.js'
+import { certificateNote, median, quicNote, stageSum, summarize, timingRows } from './timing.js'
 
 const run = (connect, tls, wait, transfer, extra = {}) => ({ connect, tls, wait, transfer, total: connect + tls + wait + transfer,
   dialed: true, status: 200, size: 5, error: '', ...extra })
@@ -23,7 +23,9 @@ test('summarize gives the median of every stage and keeps the first error', () =
   assert.equal(summary.min, 61)
   assert.equal(summary.max, 67)
   assert.equal(summary.dialed, true)
+  assert.equal(summary.untrusted, '')
   assert.equal(summarize([run(1, 0, 1, 1), run(1, 0, 1, 1, { dialed: false })]).dialed, false)
+  assert.equal(summarize([run(1, 1, 1, 1), run(1, 1, 1, 1, { untrusted: 'issuer' }), { error: 'reset', untrusted: 'lost' }]).untrusted, 'issuer')
   assert.deepEqual(summarize([{ error: 'refused' }]), { ok: false, runs: 1, failed: 1, error: 'refused' })
   assert.deepEqual(summarize([], 'not active'), { ok: false, runs: 0, failed: 0, error: 'not active' })
   assert.deepEqual(summarize(undefined), { ok: false, runs: 0, failed: 0, error: 'no runs' })
@@ -41,4 +43,12 @@ test('timingRows puts the route first and marks the outbounds of its chain', () 
   assert.equal(stageSum(rows[0]), 10)
   assert.equal(timingRows({ route: { name: '', chain: [], runs: [] }, outbounds: [] })[0].id, 'Route')
   assert.deepEqual(timingRows(null), [])
+})
+
+test('the notes on a certificate and on QUIC name the reason and say that the request is fine', () => {
+  assert.match(certificateNote("the issuer 'Test Root' of the certificate is not known"),
+    /^The container does not vouch for the certificate of the server: the issuer 'Test Root' of the certificate is not known\. The times are measured/)
+  assert.match(quicNote('no UDP'), /^No QUIC answer through this outbound: no UDP\. .*the TCP connection is what counts\.$/)
+  assert.match(quicNote("failed to start QUIC with 'a.test:443': context deadline exceeded"),
+    /^No QUIC answer through this outbound: the target did not answer in time\. Many sites/)
 })

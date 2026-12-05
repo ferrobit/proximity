@@ -54,15 +54,16 @@ type timingRequest struct {
 }
 
 type stageTiming struct {
-	Connect  float64 `json:"connect"`
-	Dialed   bool    `json:"dialed"`
-	TLS      float64 `json:"tls"`
-	Wait     float64 `json:"wait"`
-	Transfer float64 `json:"transfer"`
-	Total    float64 `json:"total"`
-	Status   int     `json:"status"`
-	Size     int64   `json:"size"`
-	Error    string  `json:"error"`
+	Connect   float64 `json:"connect"`
+	Dialed    bool    `json:"dialed"`
+	TLS       float64 `json:"tls"`
+	Wait      float64 `json:"wait"`
+	Transfer  float64 `json:"transfer"`
+	Total     float64 `json:"total"`
+	Status    int     `json:"status"`
+	Size      int64   `json:"size"`
+	Untrusted string  `json:"untrusted"`
+	Error     string  `json:"error"`
 }
 
 type routeTiming struct {
@@ -275,6 +276,7 @@ func splitStages(marks tools.Marks, dial time.Duration) stageTiming {
 	result.Wait = milliseconds(marks.FirstByte - secured)
 	result.Transfer = milliseconds(marks.Done - marks.FirstByte)
 	result.Total, result.Status, result.Size = milliseconds(marks.Done), marks.Status, marks.Size
+	result.Untrusted = marks.Untrusted
 	return result
 }
 

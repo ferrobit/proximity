@@ -3,9 +3,15 @@ package tools
 import (
 	"bufio"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/binary"
 	"io"
+	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -20,6 +26,11 @@ import (
 
 	"proximity/internal/config"
 )
+
+type issuedCertificate struct {
+	certificate *x509.Certificate
+	key         *ecdsa.PrivateKey
+}
 
 func makeAnswer(t *testing.T, query []byte, code byte, records ...[]byte) []byte {
 	result := append([]byte{}, query...)
@@ -281,6 +292,25 @@ func makeServer(t *testing.T, text string) config.DNSServer {
 	return result
 }
 
+func issueCertificate(t *testing.T, subject pkix.Name, expires time.Time,
+	issuer *issuedCertificate) *issuedCertificate {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+	template := &x509.Certificate{SerialNumber: big.NewInt(time.Now().UnixNano()),
+		Subject: subject, NotBefore: time.Now().Add(-time.Hour), NotAfter: expires,
+		DNSNames: []string{"a.test"}, IsCA: true, BasicConstraintsValid: true,
+		KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature}
+	parent, signer := template, key
+	if issuer != nil {
+		parent, signer = issuer.certificate, issuer.key
+	}
+	data, err := x509.CreateCertificate(rand.Reader, template, parent, &key.PublicKey, signer)
+	require.NoError(t, err)
+	certificate, err := x509.ParseCertificate(data)
+	require.NoError(t, err)
+	return &issuedCertificate{certificate: certificate, key: key}
+}
+
 func TestAnswer_Requests(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -398,6 +428,54 @@ func TestAssociate_Relay(t *testing.T) {
 	}
 }
 
+func TestCheckChain_Reasons(t *testing.T) {
+	expires := time.Now().Add(time.Hour)
+	root := issueCertificate(t, pkix.Name{CommonName: "Test Root"}, expires, nil)
+	middle := issueCertificate(t, pkix.Name{CommonName: "Test Middle"}, expires, root)
+	leaf := issueCertificate(t, pkix.Name{CommonName: "a.test"}, expires, middle)
+	check := func(host string, chain ...*issuedCertificate) string {
+		state := tls.ConnectionState{}
+		for _, item := range chain {
+			state.PeerCertificates = append(state.PeerCertificates, item.certificate)
+		}
+		return checkChain(state, host)
+	}
+	rootCAs = x509.NewCertPool()
+	defer func() { rootCAs = nil }()
+	{
+		require.Empty(t, check("a.test"))
+		require.Equal(t, "the issuer 'Test Middle' of the certificate is not known",
+			check("a.test", leaf))
+		require.Equal(t, "the issuer 'Test Root' of the certificate is not known",
+			check("a.test", leaf, middle))
+		require.Equal(t, "the issuer 'Test Root' of the certificate is not known",
+			check("a.test", leaf, middle, root))
+	}
+	{
+		rootCAs.AddCert(root.certificate)
+		require.Empty(t, check("a.test", leaf, middle))
+		require.Empty(t, check("a.test", leaf, middle, root))
+		require.Equal(t, "the issuer 'Test Middle' of the certificate is not known",
+			check("a.test", leaf))
+		require.Equal(t, "certificate is valid for a.test, not b.test",
+			check("b.test", leaf, middle))
+	}
+	{
+		old := issueCertificate(t, pkix.Name{CommonName: "a.test"},
+			time.Now().Add(-time.Minute), middle)
+		require.Contains(t, check("a.test", old, middle),
+			"certificate has expired or is not yet valid")
+		require.NotContains(t, check("a.test", old, middle), "x509")
+	}
+	{
+		company := issueCertificate(t, pkix.Name{Organization: []string{"Acme Co"}}, expires, nil)
+		require.Equal(t, "the issuer 'O=Acme Co' of the certificate is not known",
+			check("a.test", company))
+		nameless := issueCertificate(t, pkix.Name{}, expires, nil)
+		require.Equal(t, "the issuer of the certificate is not known", check("a.test", nameless))
+	}
+}
+
 func TestConnect_Proxy(t *testing.T) {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
@@ -446,8 +524,8 @@ func TestFetch_Stages(t *testing.T) {
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	fetch := func(server *httptest.Server, path string) (Marks, error) {
-		address, err := url.Parse(server.URL + path)
+	fetch := func(text string) (Marks, error) {
+		address, err := url.Parse(text)
 		require.NoError(t, err)
 		dialer := net.Dialer{}
 		connection, err := dialer.DialContext(ctx, "tcp", address.Host)
@@ -458,26 +536,34 @@ func TestFetch_Stages(t *testing.T) {
 	{
 		server := httptest.NewServer(handler)
 		defer server.Close()
-		marks, err := fetch(server, "/slow")
+		marks, err := fetch(server.URL + "/slow")
 		require.NoError(t, err)
 		require.Zero(t, marks.Handshake)
 		require.GreaterOrEqual(t, marks.FirstByte, 50*time.Millisecond)
 		require.GreaterOrEqual(t, marks.Done, marks.FirstByte)
 		require.Equal(t, http.StatusOK, marks.Status)
 		require.Equal(t, int64(5), marks.Size)
+		require.Empty(t, marks.Untrusted)
+		_, err = fetch(strings.Replace(server.URL, "http://", "https://", 1))
+		require.ErrorContains(t, err, "failed to start TLS with")
 	}
 	{
 		server := httptest.NewTLSServer(handler)
 		defer server.Close()
-		_, err := fetch(server, "/")
-		require.ErrorContains(t, err, "failed to start TLS with")
-		rootCAs = server.Client().Transport.(*http.Transport).TLSClientConfig.RootCAs
+		rootCAs = x509.NewCertPool()
 		defer func() { rootCAs = nil }()
-		marks, err := fetch(server, "/slow")
+		marks, err := fetch(server.URL + "/")
+		require.NoError(t, err)
+		require.Positive(t, marks.Handshake)
+		require.Equal(t, http.StatusOK, marks.Status)
+		require.Equal(t, "the issuer 'O=Acme Co' of the certificate is not known", marks.Untrusted)
+		rootCAs = server.Client().Transport.(*http.Transport).TLSClientConfig.RootCAs
+		marks, err = fetch(server.URL + "/slow")
 		require.NoError(t, err)
 		require.Positive(t, marks.Handshake)
 		require.GreaterOrEqual(t, marks.FirstByte-marks.Handshake, 50*time.Millisecond)
 		require.Equal(t, int64(5), marks.Size)
+		require.Empty(t, marks.Untrusted)
 	}
 	{
 		listener, err := net.Listen("tcp", "127.0.0.1:0")

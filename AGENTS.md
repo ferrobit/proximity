@@ -108,6 +108,8 @@ Terse on purpose. One line per trap. Add a line when something new fails.
 - External server dynamic challenge: verify script writes `CRV1:R,E:<state>:<b64 user>:<text>`
   to `$auth_failed_reason_file` and exits 1; the answer comes as `CRV1::<state>::<code>`.
 - Python test HTTP server: `disable_nagle_algorithm = True` (`echo/server.py`).
+- `curlimages/curl` runs as user 100: a mounted `mktemp -d` folder (mode 700) gives
+  "option --cacert: is badly used here"; `chmod 755` it. Sandbox: `STAND_CURL_IMAGE=mirror.gcr.io/curlimages/curl`.
 - Capture test vs a leftover `proximity_tun`: own device name (`proximity_missing`).
 - One-time code test: clock a few seconds before the next 30 s window.
 - Expected OpenVPN config / `encoding/json` errors (jsonv2 in Go 1.27): build the
@@ -147,7 +149,7 @@ it, `STAND_OFFLINE=1` adds a time server. Checks print `PASS`/`FAIL`, exit 0 if 
 | broken-config | `make stand-config` (5 s, 17) | damaged `config.json` |
 | hits | `make stand-hits` (30 s, 14, browser) | route hit counters from mihomo `/rules`, reload, restart, Dashboard and Routes charts |
 | tools | `make stand-tools` (40 s, 23, browser) | Tools page: lookup, DNS through outbounds, ping; pictures `tools-*.png` |
-| latency | `make stand-latency` (30 s, 18, openssl) | curl directly vs proxy port (overhead), Latency by stage: wait = server delay, far SOCKS5 delay in connect; `LATENCY_RUNS`, `LATENCY_LIMIT` |
+| latency | `make stand-latency` (30 s, 23, openssl) | curl directly vs proxy port (overhead), Latency by stage: wait = server delay, far SOCKS5 delay in connect, foreign certificate = note; `LATENCY_RUNS`, `LATENCY_LIMIT` |
 | openvpn-client | `make stand-openvpn-client` (3 min, 23) | stock client (`openvpn.sh`) → inbounds UDP/TCP: static challenge, code after password, exits DIRECT/SOCKS5, 7 refusals |
 | openvpn-server | `make stand-openvpn-server` (4 min, 22) | outbounds → stock server (`server.sh`, `verify.sh` + `oathtool`): static/dynamic challenge, append, TCP, encrypted key, 5 failures |
 | latency-paths | `make stand-latency-paths` (1.5 min, 29, `node:22-alpine`) | HTTP time through every inbound × route × outbound vs direct; `PATHS_SAMPLES`, `PATHS_LIMIT`, `PATHS_DELAY` (netem), `PATHS_REPORT` |

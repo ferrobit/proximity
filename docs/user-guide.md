@@ -638,10 +638,11 @@ tags next to the button.
     container.
   - **TCP connection** — the time to connect through the outbound, or the error.
   - **QUIC (UDP)** — for port 443 only: the time of a QUIC handshake (the transport of
-    HTTP/3) with the target through the outbound, or the error. It tells that UDP passes
-    the outbound, as QUIC sites, calls and games need. A SOCKS5 outbound without *UDP
-    relay* and an HTTP proxy carry no UDP and fail here; a site without HTTP/3 does not
-    answer (timeout).
+    HTTP/3) with the target through the outbound, or a grey *no QUIC* with the reason in
+    its tooltip. It tells that UDP passes the outbound, as QUIC sites, calls and games
+    need. *no QUIC* is a note and not an error: many sites have no HTTP/3 and do not
+    answer, a SOCKS5 outbound without *UDP relay* and an HTTP proxy carry no UDP; the
+    site opens over the TCP connection all the same.
   - The row of the outbound that carries the route is green and marked ★ *route*.
 
 ### Ping
@@ -693,8 +694,16 @@ active outbound; the requests of one way go one after another, the ways at the s
 - **Transfer** — the rest of the answer (at most 64 MiB is read).
 - **Total**, with min … max over the runs, and the answer: status, size, failed runs.
 
-Every stage shows the median of the runs, the bar draws them to scale. The server must
-have a certificate that the container trusts (`SSL_CERT_FILE` adds an own CA).
+Every stage shows the median of the runs, the bar draws them to scale.
+
+The certificate of the server does not have to pass the check: the tool measures time, so
+the request goes on in any case. When the container does not vouch for the certificate, a
+grey mark next to the status names the reason in its tooltip (the issuer is not known, the
+name does not match, the certificate has expired). A browser may open the same site
+without a warning: it has a store of certificates of its own (with those of a company or
+of a country) and fetches an intermediate certificate that the server did not send, while
+the container knows only the public list of Debian (`ca-certificates`) and the file of
+`SSL_CERT_FILE`.
 
 Reading it: a slow **Connect** on one outbound only is the way out (a far proxy, a
 tunnel); a slow **Wait** everywhere is the server; the *Route* row much slower than the

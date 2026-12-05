@@ -747,6 +747,19 @@ document `proximity-openvpn-test-report.md`.
 
 ## Web UI
 
+- [x] **Tools: Latency by stage fails on sites that a browser opens**
+  - Done: the request no longer checks the certificate before it measures; the check runs
+    after the last mark and its reason goes to `untrusted` of the run. The page shows a grey
+    ⓘ next to the status with the reason (issuer not known, other name, expired) and says
+    that a browser has its own store. `TestCheckChain_Reasons`, `TestFetch_Stages`, stand
+    `latency` (23: `other.latency.test` is measured with a note).
+  - Original task (user, 2026-12-05): the tool needs certificates and does not reach some
+    sites; a browser opens them. Telling a user that nothing works when it works scares him.
+- [x] **Tools: a missing QUIC answer looks like a failure**
+  - Done: the column *QUIC (UDP)* of the address check shows a grey *no QUIC* with the
+    reason in a tooltip instead of a red error; a timeout reads "the target did not answer in
+    time". Many sites have no HTTP/3, the TCP connection is what counts.
+
 - [x] **Reload the open web UI when Proximity behind it was updated or restarted**
   - Done: every answer carries `X-Proximity-Instance`, a mark that is new
     after every start. When the mark changes, the page warns that unsaved

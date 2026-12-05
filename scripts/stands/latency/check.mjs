@@ -120,6 +120,12 @@ async function checkTiming(client, proxied) {
     JSON.stringify(slow.route))
   check('route pays the far proxy delay', slowRoute.ok && slowRoute.connect >= socksDelay, ms(slowRoute.connect || 0))
 
+  const foreign = await timing(client, `https://other.latency.test:8443/delay/${serverDelay}`, 1)
+  const noted = foreign.outbounds.find((item) => item.id === 'DIRECT')?.runs[0]
+  check('trusted certificate has no note', web.route.runs.every((run) => run.untrusted === ''), web.route.runs[0]?.untrusted)
+  check('certificate of another name is a note, the run is measured', Boolean(noted) && !noted.error && noted.status === 200 &&
+    noted.wait >= serverDelay && /not other\.latency\.test$/.test(noted.untrusted), JSON.stringify(noted))
+
   const size = 4000000
   const bulk = await timing(client, `http://web.latency.test:8080/bytes/${size}`, 3)
   const bulkRoute = summary(bulk.route.runs)

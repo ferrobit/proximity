@@ -454,6 +454,8 @@ func TestSplitStages_Marks(t *testing.T) {
 	require.Equal(t, stageTiming{Connect: 20, Dialed: true, Wait: 30, Transfer: 10, Total: 60,
 		Status: 200, Size: 5}, splitStages(marks, 20*time.Millisecond))
 	require.Equal(t, 50.0, splitStages(marks, time.Second).Connect)
+	marks.Untrusted = "the issuer 'Test Root' of the certificate is not known"
+	require.Equal(t, marks.Untrusted, splitStages(marks, 0).Untrusted)
 }
 
 func TestSystemPing_Rules(t *testing.T) {

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Stand "latency": a repeatable latency benchmark. A web server "web.latency.test" (also
-# "slow.latency.test"; HTTP 8080, HTTPS 8443 with an own CA, /delay/<ms>, /bytes/<count>), a
+# "slow.latency.test" and "other.latency.test", a name that its certificate does not have;
+# HTTP 8080, HTTPS 8443 with an own CA, /delay/<ms>, /bytes/<count>), a
 # SOCKS5 server that waits LATENCY_SOCKS_DELAY ms before it connects (a far proxy) and the
 # checked instance with the outbound SOCKS5 1 and the route "Slow" (slow.latency.test) to it.
 # Measures the same request with curl directly and through the proxy port of Proximity, then
@@ -19,12 +20,14 @@ secrets="$(mktemp -d)"
 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=web.latency.test \
     -addext "subjectAltName=DNS:web.latency.test,DNS:slow.latency.test" \
     -keyout "$secrets/key.pem" -out "$secrets/cert.pem" 2> /dev/null
+chmod 755 "$secrets"
 chmod 644 "$secrets"/*.pem
 image="$(stand_image)"
 stand_down "$name" "$web" "$socks"
 stand_network_up
 docker run -d --name "$web" --network "$stand_network" --network-alias web.latency.test \
-    --network-alias slow.latency.test -v "$folder:/stand:ro" -v "$secrets:/secrets:ro" \
+    --network-alias slow.latency.test --network-alias other.latency.test \
+    -v "$folder:/stand:ro" -v "$secrets:/secrets:ro" \
     "${STAND_WEB_IMAGE:-python:3-alpine}" python3 /stand/target.py /secrets/cert.pem \
     /secrets/key.pem > /dev/null
 docker run -d --name "$socks" --network "$stand_network" -v "$folder:/stand:ro" \

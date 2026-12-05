@@ -22,6 +22,7 @@ export function summarize(runs, error = '') {
   const result = {
     ok: true, runs: runs.length, failed, error: failed ? runs.find((run) => run.error).error : '',
     dialed: good.every((run) => run.dialed), status: good[good.length - 1].status, size: good[good.length - 1].size,
+    untrusted: good.find((run) => run.untrusted)?.untrusted || '',
     total: median(totals), min: Math.min(...totals), max: Math.max(...totals)
   }
   for (const stage of stages) result[stage.key] = median(good.map((run) => run[stage.key]))
@@ -38,4 +39,16 @@ export function timingRows(result) {
 
 export function stageSum(row) {
   return stages.reduce((sum, stage) => sum + (row[stage.key] || 0), 0)
+}
+
+// NOTE: These are notes and not errors: the request itself went through.
+export function certificateNote(reason) {
+  return `The container does not vouch for the certificate of the server: ${reason}. The times are measured all the same; ` +
+    'a browser has a store of its own and may trust it.'
+}
+
+export function quicNote(reason) {
+  const text = /deadline exceeded$/.test(reason) ? 'the target did not answer in time' : reason
+  return `No QUIC answer through this outbound: ${text}. Many sites have no HTTP/3, and a proxy without UDP carries no QUIC; ` +
+    'the TCP connection is what counts.'
 }
