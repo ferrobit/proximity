@@ -232,6 +232,8 @@ accepts a name, an address, `host:port` or a URL; `port` overrides it (default 4
 | `PUT /api/settings` | 3 | Replace settings |
 | `GET /api/time` | 1 | Time synchronization state (see below) |
 | `POST /api/time/check` | 2 | Check the time now → the new state |
+| `GET /api/log` | 2 | The system log: the log of the server and of mihomo since the start, the last 10000 lines → `{lines: ["2006-01-02 15:04:05 message"]}` |
+| `DELETE /api/log` | 2 | Clear the system log (the output of the container stays) |
 | `GET /api/problems` | 1 | Problems found in the settings file at start: `{time, backup, items: [{kind, id, reason, kept}]}`. `kind` is `file`, `settings`, `user`, `outbound`, `fallback`, `route` or `inbound`; `kept: false` — the element was dropped, `kept: true` — a route or an inbound that stays but points to a dropped element; `backup` is the name of the copy of the damaged file in the settings folder. Empty `items` — no problems |
 | `DELETE /api/problems` | 3 | Dismiss the report (the copy of the file stays) |
 | `GET /api/backup` | 2 | Export the configuration (without users) |

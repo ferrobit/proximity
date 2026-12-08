@@ -55,6 +55,7 @@ type Server struct {
 	mihomo    *router.Mihomo
 	tracker   *router.Tracker
 	geoip     *geoip.Database
+	journal   *serverJournal
 	dirty     chan struct{}
 	started   time.Time
 	instance  string
@@ -138,6 +139,8 @@ func New(options Options) (*Server, error) {
 }
 
 func internalNew(options Options) (*Server, error) {
+	journal := makeServerJournal(options.Logf, journalLimit)
+	options.Logf = journal.record
 	store, err := config.Open(options.ConfigPath)
 	if err != nil {
 		return nil, err
@@ -164,7 +167,7 @@ func internalNew(options Options) (*Server, error) {
 		started: time.Now(), warnings: []string{}, mux: http.NewServeMux(),
 		traced: map[string]tracedConnection{}, clock: options.Clock,
 		probe: probeState{waiters: map[int]chan string{}}, dnsHosts: map[string][]string{},
-		guard: makeLoginGuard(time.Now), tls: certificate}
+		guard: makeLoginGuard(time.Now), tls: certificate, journal: journal}
 	if server.probe.port, server.probe.secret, err = makeProbe(); err != nil {
 		return nil, err
 	}

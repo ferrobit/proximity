@@ -14,7 +14,8 @@ Start with five places in the UI — they answer most questions:
    outbound gets for it (its DNS answers and a TCP connection). **Tools → Ping** does the
    same for ping. See the [user guide](user-guide.md#tools).
 
-And the container log:
+And the container log: **Settings → Miscellaneous → [Diagnostics] → System log** in the
+browser (Operator or Administrator), or on the host:
 
 ```bash
 scripts/proximity.sh logs -f --tail 200

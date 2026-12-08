@@ -784,6 +784,17 @@ document `proximity-openvpn-test-report.md`.
     fixed) or remove them on the next save; what to do with references
     to a dropped element (routes, fallbacks, inbounds).
 
+## Diagnostics
+
+- [x] **System log in the web UI**
+  - The user (2026-12-08): the log of the container is seen only from outside
+    (`docker logs`); the hosts are in other offices, a log viewer in the browser is needed.
+  - Done: the server keeps the last 10000 lines of its own log and of mihomo in memory
+    (`serverJournal`, it wraps `Options.Logf`); `GET /api/log`, `DELETE /api/log`
+    (Operator). **Settings → Miscellaneous → [Diagnostics] → System log** opens it in
+    `LogView`, the window of the connection logs. Test: `TestServer_SystemLog`. Docs:
+    user guide, API, troubleshooting.
+
 ## Web UI
 
 - [x] **Tools: Latency by stage fails on sites that a browser opens**

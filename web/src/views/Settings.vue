@@ -160,8 +160,20 @@
             <a-button v-if="isAdmin()" type="primary" :loading="savingMisc" @click="saveMisc"><template #icon><SaveOutlined /></template>Save settings</a-button>
           </a-form>
         </a-card>
+        <div v-if="canEdit()" class="pane-section">
+          <h3 class="pane-subtitle"><FileSearchOutlined /> Diagnostics</h3>
+          <a-card size="small" class="settings-card">
+            <p class="muted">The system log is the log of Proximity itself and of its router: starts and stops, applied configurations, DNS servers of the host, warnings and errors. It is the same as the output of the container (docker logs), kept in memory since the container started.</p>
+            <a-space wrap>
+              <a-button @click="logVisible = true"><template #icon><FileTextOutlined /></template>System log</a-button>
+            </a-space>
+          </a-card>
+        </div>
       </a-tab-pane>
     </a-tabs>
+    <a-modal v-model:open="logVisible" title="System log" width="900px" :footer="null" destroy-on-close>
+      <LogView path="/api/log" file-name="proximity-system" />
+    </a-modal>
   </div>
 </template>
 
@@ -169,12 +181,13 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { message, Modal } from 'ant-design-vue'
 import {
-  ApiOutlined, AppstoreOutlined, ClockCircleOutlined, DatabaseOutlined, DeleteOutlined, DeploymentUnitOutlined, DownloadOutlined, FileTextOutlined, GlobalOutlined, HeartOutlined, PauseCircleOutlined, PlayCircleOutlined,
+  ApiOutlined, AppstoreOutlined, ClockCircleOutlined, DatabaseOutlined, DeleteOutlined, DeploymentUnitOutlined, DownloadOutlined, FileSearchOutlined, FileTextOutlined, GlobalOutlined, HeartOutlined, PauseCircleOutlined, PlayCircleOutlined,
   PoweroffOutlined, ReloadOutlined, SaveOutlined, SettingOutlined, StopOutlined, SyncOutlined, TeamOutlined, UploadOutlined
 } from '@ant-design/icons-vue'
 import { api, canEdit, isAdmin, loadSession, session } from '../api'
 import { ago } from '../format'
 import { checkServers, exitOptions, serversHint, splitServers } from '../dns'
+import LogView from '../components/LogView.vue'
 import Users from './Users.vue'
 
 const props = defineProps({ overview: { type: Object, default: null } })
@@ -198,6 +211,7 @@ const busy = ref(false)
 const exporting = ref(false)
 const importing = ref(false)
 const clearing = ref(false)
+const logVisible = ref(false)
 const saving = ref(false)
 const acting = ref('')
 const router = computed(() => (props.overview ? props.overview.router : null))

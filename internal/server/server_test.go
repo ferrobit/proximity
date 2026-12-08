@@ -1942,6 +1942,56 @@ func TestServer_SystemDNS(t *testing.T) {
 	}
 }
 
+func TestServer_SystemLog(t *testing.T) {
+	server := makeServer(t)
+	admin := login(t, server, "admin", "secret123")
+	code, body, _ := call(t, server, admin, http.MethodPost, "/api/users",
+		userRequest{Name: "viewer", Password: "viewer123", Confirm: "viewer123",
+			Role: config.RoleUser})
+	require.Equal(t, http.StatusOK, code, body)
+	viewer := login(t, server, "viewer", "viewer123")
+	code, _, _ = call(t, server, nil, http.MethodGet, "/api/log", nil)
+	require.Equal(t, http.StatusUnauthorized, code)
+	code, _, _ = call(t, server, viewer, http.MethodGet, "/api/log", nil)
+	require.Equal(t, http.StatusForbidden, code)
+	code, body, _ = call(t, server, admin, http.MethodGet, "/api/log", nil)
+	require.Equal(t, http.StatusOK, code)
+	lines := body["lines"].([]any)
+	require.NotEmpty(t, lines)
+	require.Regexp(t, `^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} `, lines[0])
+	require.Contains(t, lines[0], "created administrator 'admin'")
+	code, _, _ = call(t, server, viewer, http.MethodDelete, "/api/log", nil)
+	require.Equal(t, http.StatusForbidden, code)
+	code, body, _ = call(t, server, admin, http.MethodDelete, "/api/log", nil)
+	require.Equal(t, http.StatusOK, code, body)
+	require.Equal(t, true, body["ok"])
+	code, body, _ = call(t, server, admin, http.MethodGet, "/api/log", nil)
+	require.Equal(t, http.StatusOK, code)
+	require.Len(t, body["lines"], 1)
+	require.Contains(t, body["lines"].([]any)[0], "system log cleared by 'admin'")
+	{
+		messages := []string{}
+		journal := makeServerJournal(func(format string, arguments ...any) {
+			messages = append(messages, fmt.Sprintf(format, arguments...))
+		}, 3)
+		for index := range 5 {
+			journal.record("line %v", index)
+		}
+		lines := journal.snapshot()
+		require.Len(t, lines, 3)
+		require.True(t, strings.HasSuffix(lines[0], " line 2"))
+		require.True(t, strings.HasSuffix(lines[2], " line 4"))
+		require.Equal(t, []string{"line 0", "line 1", "line 2", "line 3", "line 4"}, messages)
+	}
+	{
+		journal := makeServerJournal(nil, 3)
+		journal.record("quiet")
+		require.Len(t, journal.snapshot(), 1)
+		journal.clear()
+		require.Empty(t, journal.snapshot())
+	}
+}
+
 func TestServer_Time(t *testing.T) {
 	server := makeServer(t)
 	admin := login(t, server, "admin", "secret123")

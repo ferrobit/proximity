@@ -206,6 +206,8 @@ func (server *Server) register() {
 	server.handle("DELETE /api/users/{name}", 3, server.removeUser)
 	server.handle("GET /api/router/config", 2, server.getRouterConfig)
 	server.handle("POST /api/router/{action}", 2, server.controlRouter)
+	server.handle("GET /api/log", 2, server.getSystemLog)
+	server.handle("DELETE /api/log", 2, server.clearSystemLog)
 	server.handle("GET /api/problems", 1, server.getProblems)
 	server.handle("DELETE /api/problems", 3, server.clearProblems)
 	server.handle("GET /api/backup", 2, server.exportBackup)
@@ -782,6 +784,16 @@ func (server *Server) exportInbound(request *http.Request, _ session) (any, erro
 		name = anonymousName
 	}
 	return map[string]string{"config": text, "file": inbound.ID + "-" + name + ".conf"}, nil
+}
+
+func (server *Server) getSystemLog(_ *http.Request, _ session) (any, error) {
+	return map[string]any{"lines": server.journal.snapshot()}, nil
+}
+
+func (server *Server) clearSystemLog(_ *http.Request, current session) (any, error) {
+	server.journal.clear()
+	server.options.Logf("system log cleared by '%v'", current.user.Name)
+	return map[string]bool{"ok": true}, nil
 }
 
 func (server *Server) getProblems(_ *http.Request, _ session) (any, error) {

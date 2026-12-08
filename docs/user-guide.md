@@ -823,6 +823,13 @@ own NTP requests bypass the capture.
 The limits apply at once to all logs, also of stopped connections: older lines are removed,
 connections are not restarted. The log files in `logs/` are rewritten on the next line.
 
+**Diagnostics** (Operator and Administrator). **System log** opens the log of Proximity
+itself and of its router in the same window as the log of a connection (follow new lines,
+copy, download, clear): starts and stops, applied configurations, the DNS servers of the
+host, warnings and errors. It is the output of the container (`docker logs`), kept in
+memory since the container started (the last 10000 lines), so it is there when the host is
+far away.
+
 ## Themes
 
 The 🎨 button in the header opens the theme menu; the choice is stored in the browser
