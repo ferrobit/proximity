@@ -256,8 +256,13 @@ names only the stub `127.0.0.53`, the stub asks its servers, the capture takes t
 (DNAT to the hijacked resolver) and mihomo answers with fake-IP. mihomo then dials
 `198.18.x.x`, every name fails, a VPN cannot resolve its `remote` and stays down. So under
 capture the generator writes the servers of the host instead (`SystemServers`,
-`link.HostServers`): the first of `/etc/resolv.conf` and `/run/systemd/resolve/resolv.conf` (the list of systemd-resolved,
-mounted by `docker-compose.yml`) with a usable address — not loopback, not fake-IP, up to 3.
+`link.HostServers`): the first of `/run/NetworkManager/no-stub-resolv.conf`,
+`/run/NetworkManager/resolv.conf`, `/etc/resolv.conf` and `/run/systemd/resolve/resolv.conf`
+(both folders are mounted by `docker-compose.yml`) with a usable address — not loopback, not
+fake-IP, up to 3. The mounted folders follow the host; `/etc/resolv.conf` is a copy that
+Docker makes when the container starts, a host that changes its network (NetworkManager
+without systemd-resolved writes the file itself) would leave it with servers of the old
+network.
 They are asked directly: the routing mark of mihomo passes the capture. Without such a
 server `1.1.1.1` and `8.8.8.8` answer and the router shows a warning. The server checks the
 files every 2 s and applies the configuration again when the list changes (another network

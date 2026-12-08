@@ -424,11 +424,14 @@ func TestDefaultTools_Environment(t *testing.T) {
 	require.Equal(t, "awg", tools.AmneziaWG)
 	require.Equal(t, "ping", tools.Ping)
 	require.Equal(t, "oathtool", tools.Oathtool)
-	require.Equal(t, []string{"/etc/resolv.conf", "/run/systemd/resolve/resolv.conf"},
-		tools.ResolvConf)
+	require.Equal(t, []string{"/run/NetworkManager/no-stub-resolv.conf",
+		"/run/NetworkManager/resolv.conf", "/etc/resolv.conf",
+		"/run/systemd/resolve/resolv.conf"}, tools.ResolvConf)
 	require.Equal(t, 51007, Table(7))
 	t.Setenv("PROXIMITY_RESOLV_CONF", "/tmp/resolv.conf")
-	require.Equal(t, "/tmp/resolv.conf", DefaultTools().ResolvConf[0])
+	require.Equal(t, []string{"/tmp/resolv.conf", "/run/NetworkManager/no-stub-resolv.conf",
+		"/run/NetworkManager/resolv.conf", "/etc/resolv.conf",
+		"/run/systemd/resolve/resolv.conf"}, DefaultTools().ResolvConf)
 }
 
 func TestDialProbe_Targets(t *testing.T) {

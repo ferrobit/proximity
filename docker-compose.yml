@@ -39,3 +39,6 @@ services:
       # The real DNS servers of a systemd-resolved host: /etc/resolv.conf has only its stub
       # 127.0.0.53, which captured traffic cannot use (it would ask Proximity itself).
       - /run/systemd/resolve:/run/systemd/resolve:ro
+      # The DNS servers of a NetworkManager host as they are now: Docker copies the
+      # /etc/resolv.conf of the host only when the container starts.
+      - /run/NetworkManager:/run/NetworkManager:ro

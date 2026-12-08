@@ -75,6 +75,27 @@
 
 ## DNS
 
+- [ ] **Warn when the DNS servers of the host do not answer**
+  - The user (2026-12-08): on a captured host DNS dies again and again, Tools shows DNS
+    errors, the servers of the host are "lost"; only a new container helped. A stale server
+    gives no warning today: the Dashboard warns only when no server is found at all.
+  - Ask the servers of the host (through the routing mark of the router) every 30 s; a
+    server that does not answer → a warning on the Dashboard with the server and the file.
+- [ ] **Log where the DNS servers of the host come from**
+  - `DNS servers of the host: … (from <file>)`, so a log tells a stale copy of
+    `/etc/resolv.conf` from a live list.
+- [x] **Follow the DNS servers of a NetworkManager host**
+  - Found 2026-12-08 (checked with Docker): a host mode container gets a copy of
+    `/etc/resolv.conf` made when it starts. NetworkManager without systemd-resolved
+    (Manjaro, Arch) writes the servers into that file itself, so after another Wi-Fi, a VPN
+    of the host, a wake-up or a network that came up after Docker, Proximity kept asking
+    the servers of the old network: every name failed until the container was recreated.
+  - Done: `docker-compose.yml` mounts `/run/NetworkManager` (read-only); the host servers
+    are taken from `/run/NetworkManager/no-stub-resolv.conf`, `/run/NetworkManager/resolv.conf`,
+    `/etc/resolv.conf`, `/run/systemd/resolve/resolv.conf` — the first file with a usable
+    server (`link.resolvConfs`; `PROXIMITY_RESOLV_CONF` goes first). Test:
+    `TestDefaultTools_Environment`. Docs: DNS, architecture, troubleshooting.
+
 - [x] **Stand `dns`: a host with a stub resolver on `127.0.0.53`**
   - The fix below was checked in network namespaces, not in the stand: the sandbox cannot
     build the image. Add a stub (`forwarder` to `1.1.1.1`) to `proximity-stand-host`, mount

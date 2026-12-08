@@ -49,6 +49,8 @@ const inboundPriority = "5140"
 const forwardingPath = "/proc/sys/net/ipv4/ip_forward"
 const resolvConfPath = "/etc/resolv.conf"
 const resolvedConfPath = "/run/systemd/resolve/resolv.conf"
+const managerConfPath = "/run/NetworkManager/no-stub-resolv.conf"
+const managerStubPath = "/run/NetworkManager/resolv.conf"
 const forwardChain = "FORWARD"
 const firewallWait = "5"
 const blackholeMetric = "4294967295"
@@ -71,7 +73,19 @@ func DefaultTools() Tools {
 		Ipset:      lookup("PROXIMITY_IPSET", "ipset"),
 		Forwarding: lookup("PROXIMITY_FORWARDING", forwardingPath),
 		Faketime:   lookup("PROXIMITY_FAKETIME", findFaketime()),
-		ResolvConf: []string{lookup("PROXIMITY_RESOLV_CONF", resolvConfPath), resolvedConfPath}}
+		ResolvConf: resolvConfs(os.Getenv("PROXIMITY_RESOLV_CONF"))}
+}
+
+// NOTE: Docker copies /etc/resolv.conf of the host into a host mode container once, at the
+// start: the copy keeps the servers of the network the host had then. The files of
+// NetworkManager and systemd-resolved are mounted folders and follow the host, so they go
+// first; a file given in PROXIMITY_RESOLV_CONF goes before all of them.
+func resolvConfs(path string) []string {
+	result := []string{managerConfPath, managerStubPath, resolvConfPath, resolvedConfPath}
+	if path != "" {
+		result = append([]string{path}, result...)
+	}
+	return result
 }
 
 func InboundTable(slot int) int {

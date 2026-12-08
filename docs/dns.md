@@ -105,7 +105,12 @@ captured (Linux, host mode) Proximity cannot use the local resolver of the host:
 as systemd-resolved on `127.0.0.53` would forward the query back into Proximity and get a
 placeholder address. Proximity asks the real servers of the host instead:
 
-- the servers of `/etc/resolv.conf`, when they are not a local stub;
+- the list of NetworkManager, `/run/NetworkManager/no-stub-resolv.conf` or
+  `/run/NetworkManager/resolv.conf` (`docker-compose.yml` mounts the folder);
+- else the servers of `/etc/resolv.conf`, when they are not a local stub. Docker copies this
+  file into the container only when it starts, so it keeps the servers of the network the
+  host had then: on a host without NetworkManager and systemd-resolved restart the container
+  after the network of the host changes;
 - else the list of systemd-resolved, `/run/systemd/resolve/resolv.conf` (`docker-compose.yml`
   mounts it);
 - else `1.1.1.1` and `8.8.8.8`, with a warning on the Dashboard.
