@@ -236,6 +236,7 @@ accepts a name, an address, `host:port` or a URL; `port` overrides it (default 4
 | `DELETE /api/problems` | 3 | Dismiss the report (the copy of the file stays) |
 | `GET /api/backup` | 2 | Export the configuration (without users) |
 | `POST /api/backup` | 2 | Import; an Operator's import keeps the current settings |
+| `DELETE /api/configuration` | 3 | Clear the configuration: everything except users and the session secret returns to the defaults; traffic counters, unreachable routes, route hits and chart samples are reset, the problem report is removed → `{ok: true}` |
 
 Settings object:
 

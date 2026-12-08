@@ -106,7 +106,8 @@ reference has every directive, the normalization of the input, warnings and reci
 **Settings → Service → [Backup and Restore]**: *Export configuration* saves one JSON file (outbounds
 and inbounds with passwords, VPN keys and certificates, fallbacks, routes, settings);
 *Import configuration* replaces the current ones. User accounts are not included. When an
-Operator imports a file, Settings stay unchanged.
+Operator imports a file, Settings stay unchanged. *Clear configuration* (Administrator)
+deletes everything except the user accounts and returns the settings to the defaults.
 
 ## Configuration folder
 

@@ -44,6 +44,26 @@ scripts/proximity.sh up -d
 Alternatively set `PROXIMITY_ADMIN_USER` / `PROXIMITY_ADMIN_PASSWORD` before starting —
 they are used only when there are no users.
 
+## Start over with a clean configuration
+
+As Administrator: **Settings → Service → [Backup and Restore] → Clear configuration**. It
+keeps the user accounts and resets everything else at once, while Proximity runs.
+
+To delete the settings folder as well (users included), stop the container first: a
+running Proximity keeps the configuration in memory and writes `proximity.json`,
+`state.json`, `services.json`, `router.json` and the logs back on the next change or at
+shutdown. The files belong to root, so delete them with `sudo`; `proximity.env` keeps the
+start variables of `scripts/proximity.sh`:
+
+```bash
+scripts/proximity.sh down
+sudo find ~/.config/proximity -mindepth 1 ! -name proximity.env -delete
+scripts/proximity.sh up -d
+```
+
+Do not delete and create the folder again while the container runs: the container keeps
+writing into the deleted folder until it is recreated.
+
 ## An outbound is `failed`
 
 | Message in the log / status | What to do |

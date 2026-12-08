@@ -37,12 +37,14 @@
             <p class="muted">
               The file contains outbounds, inbounds (with passwords, VPN keys and certificates), fallbacks, routes and settings. User accounts are not included.
               <span v-if="!isAdmin()">Import by an operator keeps the current settings.</span>
+              <span v-else>Clear configuration deletes all of it and keeps only the user accounts.</span>
             </p>
             <a-space wrap>
               <a-button :loading="exporting" @click="exportBackup"><template #icon><DownloadOutlined /></template>Export configuration</a-button>
               <a-upload :before-upload="importBackup" :show-upload-list="false" accept=".json,application/json">
                 <a-button :loading="importing"><template #icon><UploadOutlined /></template>Import configuration</a-button>
               </a-upload>
+              <a-button v-if="isAdmin()" danger :loading="clearing" @click="clearConfiguration"><template #icon><DeleteOutlined /></template>Clear configuration</a-button>
             </a-space>
           </a-card>
         </div>
@@ -167,7 +169,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { message, Modal } from 'ant-design-vue'
 import {
-  ApiOutlined, AppstoreOutlined, ClockCircleOutlined, DatabaseOutlined, DeploymentUnitOutlined, DownloadOutlined, FileTextOutlined, GlobalOutlined, HeartOutlined, PauseCircleOutlined, PlayCircleOutlined,
+  ApiOutlined, AppstoreOutlined, ClockCircleOutlined, DatabaseOutlined, DeleteOutlined, DeploymentUnitOutlined, DownloadOutlined, FileTextOutlined, GlobalOutlined, HeartOutlined, PauseCircleOutlined, PlayCircleOutlined,
   PoweroffOutlined, ReloadOutlined, SaveOutlined, SettingOutlined, StopOutlined, SyncOutlined, TeamOutlined, UploadOutlined
 } from '@ant-design/icons-vue'
 import { api, canEdit, isAdmin, loadSession, session } from '../api'
@@ -195,6 +197,7 @@ const savingMisc = ref(false)
 const busy = ref(false)
 const exporting = ref(false)
 const importing = ref(false)
+const clearing = ref(false)
 const saving = ref(false)
 const acting = ref('')
 const router = computed(() => (props.overview ? props.overview.router : null))
@@ -404,6 +407,28 @@ function importBackup(file) {
   }
   reader.readAsText(file)
   return false
+}
+
+function clearConfiguration() {
+  Modal.confirm({
+    title: 'Clear the configuration?',
+    content: 'All outbounds, inbounds (with their users, keys and certificates), fallbacks, routes and settings will be deleted, traffic counters, route hits and charts will be reset. User accounts stay. All this data will be lost and cannot be restored: export the configuration first if you may need it.',
+    okText: 'Clear configuration',
+    okType: 'danger',
+    async onOk() {
+      clearing.value = true
+      try {
+        await api.remove('/api/configuration')
+        message.success('Configuration cleared')
+        await reload()
+        emit('refresh')
+      } catch (error) {
+        message.error(error.message)
+      } finally {
+        clearing.value = false
+      }
+    }
+  })
 }
 
 watch(stored, (value) => localStorage.setItem('proximity-settings-tab', value))

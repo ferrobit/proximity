@@ -555,6 +555,75 @@ func TestServer_Backup(t *testing.T) {
 	}
 }
 
+func TestServer_ClearConfiguration(t *testing.T) {
+	server := makeServer(t)
+	admin := login(t, server, "admin", "secret123")
+	code, _, _ := call(t, server, admin, http.MethodPost, "/api/outbounds", config.Outbound{
+		Type: config.TypeSocks5, Enabled: true, Socks5: &config.Socks5Options{Server: "10.0.0.1",
+			Port: 1080}})
+	require.Equal(t, http.StatusOK, code)
+	code, _, _ = call(t, server, admin, http.MethodPost, "/api/routes", config.Route{
+		Directive: "DOMAIN", Target: "SOCKS5 1", Enabled: true, Params: []string{"a.test"}})
+	require.Equal(t, http.StatusOK, code)
+	code, _, _ = call(t, server, admin, http.MethodPost, "/api/inbounds", config.Inbound{
+		Type: config.TypeSocks5, Enabled: true, Outbound: "SOCKS5 1", Anonymous: true})
+	require.Equal(t, http.StatusOK, code)
+	code, _, _ = call(t, server, admin, http.MethodPost, "/api/users",
+		userRequest{Name: "operator", Role: config.RoleOperator, Password: "operator1",
+			Confirm: "operator1"})
+	require.Equal(t, http.StatusOK, code)
+	require.NoError(t, server.store.Update(func(config *config.Config) error {
+		config.Settings.MixedPort, config.Settings.DefaultTarget = 7000, "SOCKS5 1"
+		return nil
+	}))
+	server.tracker.UpdateHits(1, []string{"route"}, []router.Rule{{Index: 0,
+		Extra: router.RuleExtra{HitCount: 3}}})
+	require.NotEmpty(t, server.tracker.Hits())
+	before := server.store.Snapshot()
+	{
+		operator := login(t, server, "operator", "operator1")
+		code, _, _ := call(t, server, operator, http.MethodDelete, "/api/configuration", nil)
+		require.Equal(t, http.StatusForbidden, code)
+		code, _, _ = call(t, server, nil, http.MethodDelete, "/api/configuration", nil)
+		require.Equal(t, http.StatusUnauthorized, code)
+	}
+	{
+		path := filepath.Join(server.options.ConfigPath, "proximity.json")
+		data, err := os.ReadFile(path)
+		require.NoError(t, err)
+		require.NoError(t, os.Remove(path))
+		require.NoError(t, os.MkdirAll(filepath.Join(path, "folder"), 0o700))
+		code, body, _ := call(t, server, admin, http.MethodDelete, "/api/configuration", nil)
+		require.Equal(t, http.StatusBadRequest, code)
+		require.Contains(t, body["error"], "failed to clear configuration")
+		require.Equal(t, before, server.store.Snapshot())
+		require.NoError(t, os.RemoveAll(path))
+		require.NoError(t, os.WriteFile(path, data, 0o600))
+	}
+	report := filepath.Join(server.options.ConfigPath, "proximity.problems.json")
+	{
+		require.NoError(t, os.MkdirAll(filepath.Join(report, "folder"), 0o700))
+		code, body, _ := call(t, server, admin, http.MethodDelete, "/api/configuration", nil)
+		require.Equal(t, http.StatusBadRequest, code)
+		require.Contains(t, body["error"], "failed to clear configuration problems")
+		require.NotEmpty(t, server.tracker.Hits())
+		require.NoError(t, os.RemoveAll(report))
+	}
+	require.NoError(t, os.WriteFile(report, []byte("{}"), 0o600))
+	code, body, _ := call(t, server, admin, http.MethodDelete, "/api/configuration", nil)
+	require.Equal(t, http.StatusOK, code)
+	require.Equal(t, map[string]any{"ok": true}, body)
+	expected := config.Default()
+	expected.Users, expected.Secret = before.Users, before.Secret
+	require.Equal(t, expected, server.store.Snapshot())
+	require.Len(t, before.Users, 2)
+	require.Empty(t, server.tracker.Hits())
+	require.NoFileExists(t, report)
+	code, _, _ = call(t, server, admin, http.MethodGet, "/api/backup", nil)
+	require.Equal(t, http.StatusOK, code)
+	login(t, server, "operator", "operator1")
+}
+
 func TestServer_ClearLog(t *testing.T) {
 	server := makeServer(t)
 	admin := login(t, server, "admin", "secret123")

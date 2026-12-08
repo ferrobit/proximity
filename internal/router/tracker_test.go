@@ -273,6 +273,51 @@ func TestRename_Traffic(t *testing.T) {
 	require.Equal(t, 1, traffic["Tunnel"].Connections)
 }
 
+func TestReset_State(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	tracker := NewTracker(path)
+	tracker.SetCollected(makeCollected())
+	items := []Connection{{ID: "1", Upload: 10, Download: 20, Chains: []string{"T"}}}
+	tracker.Update(Connections{Items: items, Upload: 10, Download: 20},
+		map[string][2]int64{"T": {100, 200}})
+	tracker.Update(Connections{Items: items, Upload: 30, Download: 50},
+		map[string][2]int64{"T": {150, 260}})
+	tracker.Observe(dialRefused)
+	tracker.UpdateHits(1, []string{"r1"}, []Rule{{Index: 0, Extra: RuleExtra{HitCount: 2}}})
+	tracker.inbounds["SOCKS5 1"] = Traffic{Upload: 5}
+	tracker.sample(time.Now(), 5)
+	tracker.bucket["T"], tracker.struck["r1"] = [2]int64{1, 2}, 1
+	traffic, refused := tracker.Snapshot()
+	require.NotEmpty(t, traffic)
+	require.NotEmpty(t, refused)
+	require.NotEmpty(t, tracker.Hits())
+	require.NotEmpty(t, tracker.History(0))
+	require.NoError(t, tracker.Save())
+	tracker.Reset()
+	traffic, refused = tracker.Snapshot()
+	require.Empty(t, traffic)
+	require.Empty(t, refused)
+	require.Empty(t, tracker.Hits())
+	require.Empty(t, tracker.History(0))
+	require.Empty(t, tracker.Inbounds())
+	require.Empty(t, tracker.bucket)
+	require.Empty(t, tracker.struck)
+	require.NoError(t, tracker.Save())
+	{
+		reloaded := NewTracker(path)
+		traffic, refused := reloaded.Snapshot()
+		require.Empty(t, traffic)
+		require.Empty(t, refused)
+		require.Empty(t, reloaded.Hits())
+		require.Empty(t, reloaded.History(0))
+	}
+	tracker.Update(Connections{Items: items, Upload: 40, Download: 70},
+		map[string][2]int64{"T": {170, 290}})
+	traffic, _ = tracker.Snapshot()
+	require.Equal(t, int64(20), traffic["T"].Upload)
+	require.Equal(t, int64(30), traffic["T"].Download)
+}
+
 func TestSave_History(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "state.json")
 	tracker, now := NewTracker(path), time.Now()

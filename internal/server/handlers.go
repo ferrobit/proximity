@@ -210,6 +210,7 @@ func (server *Server) register() {
 	server.handle("DELETE /api/problems", 3, server.clearProblems)
 	server.handle("GET /api/backup", 2, server.exportBackup)
 	server.handle("POST /api/backup", 2, server.importBackup)
+	server.handle("DELETE /api/configuration", 3, server.clearConfiguration)
 	server.mux.Handle("/", server.static(web.Dist))
 }
 
@@ -907,4 +908,18 @@ func (server *Server) importBackup(request *http.Request, current session) (any,
 	return map[string]int{"outbounds": len(snapshot.Outbounds),
 		"fallbacks": len(snapshot.Fallbacks), "routes": len(snapshot.Routes),
 		"inbounds": len(snapshot.Inbounds)}, nil
+}
+
+func (server *Server) clearConfiguration(_ *http.Request, current session) (any, error) {
+	if err := server.store.Update(func(config *config.Config) error {
+		config.Reset()
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("failed to clear configuration: %w", err)
+	} else if err = server.store.ClearProblems(); err != nil {
+		return nil, fmt.Errorf("failed to clear configuration problems: %w", err)
+	}
+	server.tracker.Reset()
+	server.options.Logf("configuration cleared by '%v'", current.user.Name)
+	return map[string]bool{"ok": true}, nil
 }

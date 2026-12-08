@@ -68,3 +68,9 @@ func (config *Config) Import(backup Backup, settings bool) error {
 	}
 	return nil
 }
+
+func (config *Config) Reset() {
+	users, secret := config.Users, config.Secret
+	*config = Default()
+	config.Users, config.Secret = users, secret
+}

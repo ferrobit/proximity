@@ -745,6 +745,12 @@ settings; *Import configuration* replaces them after confirmation. A file writte
 version without inbounds keeps the current inbounds. User accounts are not included; an
 Operator's import keeps the current settings.
 
+*Clear configuration* (Administrator only) starts over: after a confirmation it deletes all
+outbounds, inbounds (with their users, keys and certificates), fallbacks and routes, returns
+every setting to its default and resets the traffic counters, unreachable routes, route
+hits and the charts. User accounts and signed-in sessions stay. The data cannot be
+restored, so export the configuration first if you may need it.
+
 ### Router
 
 | Setting | Meaning |

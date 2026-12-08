@@ -716,6 +716,15 @@ document `proximity-openvpn-test-report.md`.
 
 ## Configuration
 
+- [x] **Clear configuration button**
+  - Done: **Settings → Service → [Backup and Restore] → Clear configuration**
+    (Administrator) asks for confirmation and calls `DELETE /api/configuration`: outbounds,
+    inbounds, fallbacks, routes and settings return to the defaults (`Config.Reset`), users
+    and the session secret stay; traffic counters, unreachable routes, route hits and chart
+    samples are reset (`Tracker.Reset`), the problem report is removed. Tests:
+    `TestReset_KeepsUsers`, `TestReset_State`, `TestServer_ClearConfiguration`. Docs:
+    user guide, API, concepts, troubleshooting "Start over with a clean configuration".
+
 - [x] **Defaults of a new outbound; every setting survives export, import and a restart**
   - Done: `use_dns` of OpenVPN and AmneziaWG is `true` when the field is absent (the API, a
     backup made by hand), as the dialog does; an explicit `false` is kept

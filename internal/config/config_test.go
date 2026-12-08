@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -1340,6 +1341,29 @@ func TestRemoveOutbound_Cascade(t *testing.T) {
 	require.Empty(t, config.Routes)
 	require.Equal(t, TargetDirect, config.Settings.DefaultTarget)
 	require.ErrorContains(t, config.RemoveOutbound("OpenVPN 1"), "does not exist")
+	require.NoError(t, config.Validate())
+}
+
+func TestReset_KeepsUsers(t *testing.T) {
+	config := makeConfig(t)
+	_, err := config.AddFallback(Fallback{Outbounds: []string{"SOCKS5 1", "HOST 1"}})
+	require.NoError(t, err)
+	_, err = config.AddRoute(Route{Directive: "DOMAIN", Target: "SOCKS5 1", Enabled: true,
+		Params: []string{"a.test"}})
+	require.NoError(t, err)
+	_, err = config.AddInbound(Inbound{Type: TypeSocks5, Enabled: true, Outbound: "SOCKS5 1",
+		Anonymous: true}, time.Now())
+	require.NoError(t, err)
+	require.NoError(t, config.AddUser(User{Name: "admin", Role: RoleAdministrator,
+		PasswordHash: "hash"}))
+	config.Secret, config.Settings.MixedPort = "secret", 7000
+	config.Settings.DefaultTarget, config.Settings.Capture = "SOCKS5 1", false
+	users := slices.Clone(config.Users)
+	require.NotEmpty(t, config.Inbounds)
+	config.Reset()
+	expected := Default()
+	expected.Users, expected.Secret = users, "secret"
+	require.Equal(t, expected, *config)
 	require.NoError(t, config.Validate())
 }
 

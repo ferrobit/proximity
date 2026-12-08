@@ -514,6 +514,15 @@ func (tracker *Tracker) Clear() {
 	tracker.refused, tracker.dirty = map[string]*Refused{}, true
 }
 
+func (tracker *Tracker) Reset() {
+	tracker.mutex.Lock()
+	defer tracker.mutex.Unlock()
+	tracker.traffic, tracker.inbounds = map[string]Traffic{}, map[string]Traffic{}
+	tracker.refused, tracker.hits = map[string]*Refused{}, map[string]Hit{}
+	tracker.bucket, tracker.struck = map[string][2]int64{}, map[string]int64{}
+	tracker.history, tracker.dirty = nil, true
+}
+
 // NOTE: The samples of the charts change every HistoryStep: alone they are written once in
 // historySave, so an idle router does not rewrite the state on every save.
 func (tracker *Tracker) Save() error {

@@ -552,7 +552,7 @@ All persistent data lives in the settings folder mounted as `/config`:
 |---|---|---|
 | `proximity.json` | on every change (atomic replace) | users, outbounds, inbounds, fallbacks, routes, settings, token secret |
 | `proximity.invalid-<time>.json` | at a start with a damaged `proximity.json` | the file as it was; the valid part is written back to `proximity.json` |
-| `proximity.problems.json` | with the copy above; removed by `DELETE /api/problems` | what was dropped and why (`GET /api/problems`) |
+| `proximity.problems.json` | with the copy above; removed by `DELETE /api/problems` and `DELETE /api/configuration` | what was dropped and why (`GET /api/problems`) |
 | `state.json` | every 30 s and on shutdown | traffic totals of outbounds and inbounds, unreachable routes, route hit counters, the last hour of chart samples (throughput and hits; at most once a minute) |
 | `router.json` | on start, stop and restart of the router, and at startup | requested router state (`running`) |
 | `services.json` | on every service state change | state of tunnels and inbounds: `running`, `stopped`, `failed` with message |
