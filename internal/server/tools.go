@@ -177,6 +177,9 @@ const maxTimingCount = 10
 const methodICMP = "icmp"
 const methodTCP = "tcp"
 const systemResolver = "system"
+const hostCheckInterval = 30 * time.Second
+const hostCheckTimeout = 5 * time.Second
+const dnsPort = "53"
 const defaultName = "Everything else"
 
 var schemePorts = map[string]int{"http": 80, "https": 443, "ftp": 21, "ssh": 22}
@@ -641,6 +644,72 @@ func (server *Server) resolveVia(ctx context.Context, text string, host string) 
 		result.Addresses = addresses
 	}
 	return result
+}
+
+// NOTE: A server of the host that stopped answering (the host moved to another network and
+// the list did not follow) leaves every name of a captured host without an answer. The
+// servers that stand in for the resolver of the host are asked through DIRECT, as the router
+// asks them; a warning stays while none of them answers.
+func (server *Server) watchHost() {
+	snapshot := server.store.Snapshot()
+	server.mutex.Lock()
+	running, system := server.running, server.system
+	server.mutex.Unlock()
+	if !running || !server.options.HostNetwork || !snapshot.Settings.Capture ||
+		len(snapshot.Settings.DNS.Servers) != 0 {
+		server.warnHost("", nil)
+	} else if transport, err := server.probeTransport(config.TargetDirect); err != nil {
+		server.warnHost("", nil)
+	} else if server.checking.CompareAndSwap(false, true) {
+		targets := []string{}
+		for _, address := range router.SystemServers(router.Options{Capture: true,
+			System: system}) {
+			targets = append(targets, net.JoinHostPort(address, dnsPort))
+		}
+		go func() {
+			defer server.checking.Store(false)
+			server.checkHost(transport, targets)
+		}()
+	}
+}
+
+func (server *Server) checkHost(transport tools.Transport, targets []string) {
+	ctx, cancel := context.WithTimeout(context.Background(), hostCheckTimeout)
+	defer cancel()
+	failures, group := make([]error, len(targets)), sync.WaitGroup{}
+	for index, target := range targets {
+		group.Go(func() {
+			failures[index] = tools.Ask(ctx, transport.Packet, target)
+		})
+	}
+	group.Wait()
+	reasons := []string{}
+	for _, err := range failures {
+		if err != nil {
+			reasons = append(reasons, err.Error())
+		}
+	}
+	if len(targets) == 0 || len(reasons) < len(targets) {
+		server.warnHost("", nil)
+	} else {
+		server.warnHost(fmt.Sprintf("DNS servers of the host do not answer (%v): names of the "+
+			"host do not resolve; if the host moved to another network, restart the container "+
+			"or set the default DNS servers in Settings", strings.Join(targets, ", ")), reasons)
+	}
+}
+
+func (server *Server) warnHost(warning string, reasons []string) {
+	server.mutex.Lock()
+	previous := server.silent
+	server.silent = warning
+	server.mutex.Unlock()
+	if warning == previous {
+		return
+	} else if warning == "" {
+		server.options.Logf("DNS servers of the host: the warning is cleared")
+	} else {
+		server.options.Logf("%v; %v", warning, strings.Join(reasons, "; "))
+	}
 }
 
 func (server *Server) lookup(request *http.Request, _ session) (any, error) {

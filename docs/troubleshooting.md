@@ -157,6 +157,11 @@ addresses`), and a restart of the container helps for a while.
   *DNS servers of the host are not found* means `1.1.1.1` and `8.8.8.8` answer. Fill in the
   default servers in **Settings → Router → DNS** (exit *Host*) to choose them yourself; the
   same is the workaround for an old version.
+- The Dashboard warns *DNS servers of the host do not answer (…)*: the servers that the
+  container found are gone or do not let it in. Check the list in the container and on the
+  host, then restart the container:
+  `docker exec proximity cat /etc/resolv.conf; cat /etc/resolv.conf; docker restart proximity`.
+  The log line `DNS servers of the host do not answer …` gives the reason for each server.
 
 ## An outbound cannot resolve its server (`failed to resolve …`)
 

@@ -217,7 +217,11 @@ func (server *Server) register() {
 func (server *Server) problems() ([]string, string) {
 	server.mutex.Lock()
 	defer server.mutex.Unlock()
-	return append([]string{}, server.warnings...), server.failure
+	if result := append([]string{}, server.warnings...); server.silent != "" {
+		return append(result, server.silent), server.failure
+	} else {
+		return result, server.failure
+	}
 }
 
 func (server *Server) active() bool {

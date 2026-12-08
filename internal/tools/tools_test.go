@@ -363,6 +363,25 @@ func TestAnswer_Requests(t *testing.T) {
 	}
 }
 
+func TestAsk_Answers(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	transport := DirectTransport()
+	require.NoError(t, Ask(ctx, transport.Packet, startDatagram(t)))
+	{
+		closed, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+		require.NoError(t, err)
+		target := closed.LocalAddr().String()
+		require.NoError(t, closed.Close())
+		err = Ask(ctx, transport.Packet, target)
+		require.ErrorContains(t, err, "failed to ask DNS server '"+target+"'")
+	}
+	{
+		err := Ask(ctx, transport.Packet, "bad")
+		require.ErrorContains(t, err, "failed to connect to DNS server 'bad'")
+	}
+}
+
 func TestAssociate_Relay(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

@@ -266,7 +266,10 @@ network.
 They are asked directly: the routing mark of mihomo passes the capture. Without such a
 server `1.1.1.1` and `8.8.8.8` answer and the router shows a warning. The server checks the
 files every 2 s and applies the configuration again when the list changes (another network
-of the host). **Tools** asks the same servers in place of `system`.
+of the host). Every 30 s it also asks them through `DIRECT` (`watchHost`, `checkHost`,
+`tools.Ask`, a query for `proximity.invalid`; any answer counts): when none answers within
+5 s the Dashboard warns *DNS servers of the host do not answer*. **Tools** asks the same
+servers in place of `system`.
 
 **Order.** Routes take the first match; mihomo keeps `nameserver-policy` in the order of
 the file, puts consecutive domains into one tree (the most specific domain wins) and stops

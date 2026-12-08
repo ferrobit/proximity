@@ -26,6 +26,7 @@ import (
 	"proximity/internal/config"
 	"proximity/internal/link"
 	"proximity/internal/router"
+	"proximity/internal/tools"
 	"proximity/web"
 )
 
@@ -798,6 +799,95 @@ func TestServer_Hits(t *testing.T) {
 	require.Equal(t, http.StatusOK, code)
 	routes = server.store.Snapshot().Routes
 	require.Equal(t, map[string]any{routes[1].Key: routes[0].Key}, body["shadowed"])
+}
+
+func TestServer_HostCheck(t *testing.T) {
+	server := makeServer(t)
+	messages := make(chan string, 16)
+	server.options.Logf = func(format string, arguments ...any) {
+		messages <- fmt.Sprintf(format, arguments...)
+	}
+	answering, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	require.NoError(t, err)
+	t.Cleanup(func() { answering.Close() })
+	go func() {
+		buffer := make([]byte, 512)
+		for {
+			count, peer, err := answering.ReadFromUDP(buffer)
+			if err != nil {
+				return
+			}
+			buffer[2], buffer[3] = buffer[2]|0x80, 3
+			_, _ = answering.WriteToUDP(buffer[:count], peer)
+		}
+	}()
+	closed, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	require.NoError(t, err)
+	silent := closed.LocalAddr().String()
+	require.NoError(t, closed.Close())
+	direct := tools.DirectTransport()
+	{
+		server.checkHost(direct, []string{answering.LocalAddr().String(), silent})
+		warnings, _ := server.problems()
+		require.Empty(t, warnings)
+		require.Empty(t, messages)
+	}
+	{
+		server.checkHost(direct, []string{silent})
+		warnings, _ := server.problems()
+		require.Len(t, warnings, 1)
+		require.Contains(t, warnings[0], "DNS servers of the host do not answer ("+silent+")")
+		require.Contains(t, <-messages, "; failed to ask DNS server '"+silent+"'")
+		server.checkHost(direct, []string{silent})
+		require.Empty(t, messages)
+	}
+	{
+		server.checkHost(direct, nil)
+		warnings, _ := server.problems()
+		require.Empty(t, warnings)
+		require.Equal(t, "DNS servers of the host: the warning is cleared", <-messages)
+	}
+	server.mutex.Lock()
+	server.running, server.system = true, []string{"192.0.2.53"}
+	server.layout.Probe = map[string]string{}
+	server.probe.port = 1
+	server.mutex.Unlock()
+	{
+		server.warnHost("stale", nil)
+		<-messages
+		server.watchHost()
+		require.Equal(t, "DNS servers of the host: the warning is cleared", <-messages)
+	}
+	server.options.HostNetwork = true
+	{
+		server.warnHost("stale", nil)
+		<-messages
+		server.watchHost()
+		require.Equal(t, "DNS servers of the host: the warning is cleared", <-messages)
+	}
+	server.mutex.Lock()
+	server.layout.Probe = map[string]string{config.TargetDirect: "probe1"}
+	server.mutex.Unlock()
+	{
+		server.watchHost()
+		require.Contains(t, <-messages, "DNS servers of the host do not answer (192.0.2.53:53)")
+		require.Eventually(t, func() bool { return !server.checking.Load() }, 5*time.Second,
+			10*time.Millisecond)
+	}
+	{
+		server.checking.Store(true)
+		server.watchHost()
+		server.checking.Store(false)
+		require.Empty(t, messages)
+	}
+	{
+		require.NoError(t, server.store.Update(func(config *config.Config) error {
+			config.Settings.DNS.Servers = []string{"192.0.2.1"}
+			return nil
+		}))
+		server.watchHost()
+		require.Equal(t, "DNS servers of the host: the warning is cleared", <-messages)
+	}
 }
 
 func TestServer_RefreshNames(t *testing.T) {

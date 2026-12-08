@@ -44,6 +44,7 @@ const datagramAttempts = 3
 const datagramWait = 1500 * time.Millisecond
 const quicPlaceholder = "192.0.2.1"
 const quicCloseTimeout = time.Second
+const askName = "proximity.invalid"
 
 var socksReplies = map[byte]string{1: "general failure", 2: "connection not allowed",
 	3: "network unreachable", 4: "host unreachable", 5: "connection refused", 6: "TTL expired",
@@ -106,6 +107,23 @@ func Associate(ctx context.Context, proxy string, user string, password string, 
 	dispose = false
 	return &socksPacket{Conn: connection, control: control, header: header,
 		buffer: make([]byte, maxMessage+len(header))}, nil
+}
+
+// NOTE: Any answer counts, "name does not exist" too: the question is whether the server
+// answers at all, not whether it knows the name.
+func Ask(ctx context.Context, packetFunc DialFunc, target string) error {
+	connection, err := packetFunc(ctx, target)
+	if err != nil {
+		return fmt.Errorf("failed to connect to DNS server '%v': %w", target, err)
+	}
+	defer connection.Close()
+	if query, err := MakeQuery(1, askName, TypeA); err != nil {
+		return err
+	} else if _, err = exchangeDatagram(ctx, connection, query,
+		make([]byte, maxMessage)); err != nil {
+		return fmt.Errorf("failed to ask DNS server '%v': %w", target, err)
+	}
+	return nil
 }
 
 func bindUDP(sources []int, relay netip.AddrPort) (*net.UDPConn, error) {

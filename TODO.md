@@ -75,15 +75,20 @@
 
 ## DNS
 
-- [ ] **Warn when the DNS servers of the host do not answer**
-  - The user (2026-12-08): on a captured host DNS dies again and again, Tools shows DNS
-    errors, the servers of the host are "lost"; only a new container helped. A stale server
-    gives no warning today: the Dashboard warns only when no server is found at all.
-  - Ask the servers of the host (through the routing mark of the router) every 30 s; a
-    server that does not answer → a warning on the Dashboard with the server and the file.
 - [ ] **Log where the DNS servers of the host come from**
   - `DNS servers of the host: … (from <file>)`, so a log tells a stale copy of
     `/etc/resolv.conf` from a live list.
+- [x] **Warn when the DNS servers of the host do not answer**
+  - The user (2026-12-08): on a captured host DNS dies again and again, Tools shows DNS
+    errors, the servers of the host are "lost"; only a new container helped. A stale server
+    gave no warning: the Dashboard warned only when no server was found at all.
+  - Done: while the host is captured and no default DNS servers are set, the server asks
+    the servers of the host every 30 s through `DIRECT` (the routing mark of the router
+    passes the capture; `watchHost`, `checkHost`, `tools.Ask`). When none of them answers
+    within 5 s, the Dashboard warns *DNS servers of the host do not answer (…)*; the log
+    gives the reason of each server. The warning goes away by itself at the first answer.
+    Tests: `TestAsk_Answers`, `TestServer_HostCheck`. Docs: DNS, architecture,
+    troubleshooting.
 - [x] **Follow the DNS servers of a NetworkManager host**
   - Found 2026-12-08 (checked with Docker): a host mode container gets a copy of
     `/etc/resolv.conf` made when it starts. NetworkManager without systemd-resolved

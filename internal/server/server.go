@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"proximity/internal/auth"
@@ -65,6 +66,8 @@ type Server struct {
 	dnsHosts  map[string][]string
 	names     []string
 	system    []string
+	silent    string
+	checking  atomic.Bool
 	naming    bool
 	captured  bool
 	running   bool
@@ -400,7 +403,7 @@ func (server *Server) loop(ctx context.Context) {
 	poll, save := time.NewTicker(pollInterval), time.NewTicker(saveInterval)
 	defer poll.Stop()
 	defer save.Stop()
-	measured, watched, named := time.Now(), time.Now(), time.Now()
+	measured, watched, named, checked := time.Now(), time.Now(), time.Now(), time.Now()
 	for {
 		select {
 		case <-ctx.Done():
@@ -426,6 +429,10 @@ func (server *Server) loop(ctx context.Context) {
 			if time.Since(named) >= nameInterval {
 				server.refreshNames()
 				named = time.Now()
+			}
+			if time.Since(checked) >= hostCheckInterval {
+				server.watchHost()
+				checked = time.Now()
 			}
 		case <-save.C:
 			if err := server.tracker.Save(); err != nil {
