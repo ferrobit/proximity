@@ -116,7 +116,9 @@ placeholder address. Proximity asks the real servers of the host instead:
 - else `1.1.1.1` and `8.8.8.8`, with a warning on the Dashboard.
 
 The list follows the network of the host within a few seconds; the container log says
-`DNS servers of the host: …`. Every 30 seconds Proximity asks these servers directly; when
+`DNS servers of the host: … (from <file>)`, or `none (no usable server in …)`. A server
+`from /etc/resolv.conf` on a host whose network changes is a copy made when the container
+started. Every 30 seconds Proximity asks these servers directly; when
 none of them answers, the Dashboard warns *DNS servers of the host do not answer* and the
 log names the reason for each server. The warning goes away at the first answer. To choose
 the servers yourself, fill in the default servers in **Settings → Router → DNS**.

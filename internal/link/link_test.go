@@ -487,12 +487,27 @@ func TestHostServers_Files(t *testing.T) {
 		"nameserver fe80::1%eth0\nnameserver ::ffff:192.0.2.54\nnameserver 192.0.2.53\n"+
 		"nameserver 2001:db8::53\nnameserver 192.0.2.55\n")
 	missing := filepath.Join(directory, "missing.conf")
-	require.Equal(t, []string{"192.0.2.53", "192.0.2.54", "2001:db8::53"},
-		HostServers([]string{missing, stub, resolved}))
-	require.Equal(t, []string{"192.0.2.53", "192.0.2.54", "2001:db8::53"},
-		HostServers([]string{resolved, write("other.conf", "nameserver 192.0.2.1\n")}))
-	require.Equal(t, []string{}, HostServers([]string{stub, missing}))
-	require.Equal(t, []string{}, HostServers(nil))
+	{
+		servers, source := HostServers([]string{missing, stub, resolved})
+		require.Equal(t, []string{"192.0.2.53", "192.0.2.54", "2001:db8::53"}, servers)
+		require.Equal(t, resolved, source)
+	}
+	{
+		servers, source := HostServers([]string{resolved,
+			write("other.conf", "nameserver 192.0.2.1\n")})
+		require.Equal(t, []string{"192.0.2.53", "192.0.2.54", "2001:db8::53"}, servers)
+		require.Equal(t, resolved, source)
+	}
+	{
+		servers, source := HostServers([]string{stub, missing})
+		require.Equal(t, []string{}, servers)
+		require.Empty(t, source)
+	}
+	{
+		servers, source := HostServers(nil)
+		require.Equal(t, []string{}, servers)
+		require.Empty(t, source)
+	}
 }
 
 func TestInterfaces_Loopback(t *testing.T) {

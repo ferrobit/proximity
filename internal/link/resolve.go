@@ -29,14 +29,15 @@ func SystemResolve(ctx context.Context, host string) ([]string, error) {
 
 // NOTE: The servers of the host stand in for the resolver of the system while the host is
 // captured: a local stub (systemd-resolved on 127.0.0.53) would ask its servers through the
-// capture and get fake-IP back. The first file with a usable server wins.
-func HostServers(paths []string) []string {
+// capture and get fake-IP back. The first file with a usable server wins; its path goes
+// with the servers, so a log tells a stale copy of /etc/resolv.conf from a live list.
+func HostServers(paths []string) ([]string, string) {
 	for _, path := range paths {
 		if result := readServers(path); len(result) != 0 {
-			return result
+			return result, path
 		}
 	}
-	return []string{}
+	return []string{}, ""
 }
 
 func readServers(path string) []string {

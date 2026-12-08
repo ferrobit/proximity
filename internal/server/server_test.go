@@ -827,28 +827,29 @@ func TestServer_HostCheck(t *testing.T) {
 	require.NoError(t, closed.Close())
 	direct := tools.DirectTransport()
 	{
-		server.checkHost(direct, []string{answering.LocalAddr().String(), silent})
+		server.checkHost(direct, []string{answering.LocalAddr().String(), silent}, "")
 		warnings, _ := server.problems()
 		require.Empty(t, warnings)
 		require.Empty(t, messages)
 	}
 	{
-		server.checkHost(direct, []string{silent})
+		server.checkHost(direct, []string{silent}, "")
 		warnings, _ := server.problems()
 		require.Len(t, warnings, 1)
 		require.Contains(t, warnings[0], "DNS servers of the host do not answer ("+silent+")")
 		require.Contains(t, <-messages, "; failed to ask DNS server '"+silent+"'")
-		server.checkHost(direct, []string{silent})
+		server.checkHost(direct, []string{silent}, "")
 		require.Empty(t, messages)
 	}
 	{
-		server.checkHost(direct, nil)
+		server.checkHost(direct, nil, "")
 		warnings, _ := server.problems()
 		require.Empty(t, warnings)
 		require.Equal(t, "DNS servers of the host: the warning is cleared", <-messages)
 	}
 	server.mutex.Lock()
 	server.running, server.system = true, []string{"192.0.2.53"}
+	server.source = "/etc/resolv.conf"
 	server.layout.Probe = map[string]string{}
 	server.probe.port = 1
 	server.mutex.Unlock()
@@ -870,7 +871,8 @@ func TestServer_HostCheck(t *testing.T) {
 	server.mutex.Unlock()
 	{
 		server.watchHost()
-		require.Contains(t, <-messages, "DNS servers of the host do not answer (192.0.2.53:53)")
+		require.Contains(t, <-messages, "DNS servers of the host do not answer (192.0.2.53:53 from "+
+			"/etc/resolv.conf)")
 		require.Eventually(t, func() bool { return !server.checking.Load() }, 5*time.Second,
 			10*time.Millisecond)
 	}
@@ -1870,6 +1872,13 @@ func TestServer_SystemDNS(t *testing.T) {
 	stub, resolved := filepath.Join(directory, "stub.conf"), filepath.Join(directory, "resolved.conf")
 	require.NoError(t, os.WriteFile(stub, []byte("nameserver 127.0.0.53\n"), 0o600))
 	server.options.Tools.ResolvConf = []string{stub, resolved}
+	messages := make(chan string, 64)
+	server.options.Logf = func(format string, arguments ...any) {
+		if message := fmt.Sprintf(format, arguments...); strings.HasPrefix(message,
+			"DNS servers of the host: ") {
+			messages <- message
+		}
+	}
 	server.watchSystem()
 	require.Empty(t, server.dirty)
 	server.options.HostNetwork = true
@@ -1884,8 +1893,33 @@ func TestServer_SystemDNS(t *testing.T) {
 	server.mutex.Unlock()
 	server.synchronize()
 	require.Equal(t, []string{"192.0.2.53"}, server.system)
+	require.Equal(t, resolved, server.source)
+	require.Equal(t, "DNS servers of the host: 192.0.2.53 (from "+resolved+")", <-messages)
 	server.watchSystem()
 	require.Empty(t, server.dirty)
+	server.synchronize()
+	require.Empty(t, messages)
+	{
+		require.NoError(t, os.WriteFile(stub, []byte("nameserver 192.0.2.53\n"), 0o600))
+		server.watchSystem()
+		require.Len(t, server.dirty, 1)
+		<-server.dirty
+		server.synchronize()
+		require.Equal(t, stub, server.source)
+		require.Equal(t, "DNS servers of the host: 192.0.2.53 (from "+stub+")", <-messages)
+	}
+	{
+		require.NoError(t, os.Remove(stub))
+		require.NoError(t, os.Remove(resolved))
+		server.synchronize()
+		require.Equal(t, []string{}, server.system)
+		require.Empty(t, server.source)
+		require.Equal(t, "DNS servers of the host: none (no usable server in "+stub+", "+
+			resolved+")", <-messages)
+		require.NoError(t, os.WriteFile(resolved, []byte("nameserver 192.0.2.53\n"), 0o600))
+		server.synchronize()
+		require.Equal(t, "DNS servers of the host: 192.0.2.53 (from "+resolved+")", <-messages)
+	}
 	{
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()

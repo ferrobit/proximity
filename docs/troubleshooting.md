@@ -153,7 +153,9 @@ addresses`), and a restart of the container helps for a while.
   `docker-compose.yml` mounts; recreate the container after an update so that the mounts
   are there (`scripts/proximity.sh up -d --build`). Without NetworkManager and
   systemd-resolved: `docker restart proximity` after the network of the host changes.
-- The container log says `DNS servers of the host: …`; `none` or the Dashboard warning
+- The container log says `DNS servers of the host: … (from <file>)`: `from /etc/resolv.conf`
+  is the copy made when the container started, the folders `/run/NetworkManager` and
+  `/run/systemd/resolve` follow the host. `none` or the Dashboard warning
   *DNS servers of the host are not found* means `1.1.1.1` and `8.8.8.8` answer. Fill in the
   default servers in **Settings → Router → DNS** (exit *Host*) to choose them yourself; the
   same is the workaround for an old version.

@@ -314,7 +314,7 @@ Current state (version 1.2.0): **203 tests, all passing, 94.0% total statement c
 | `internal/link` | 91.4% |
 | `internal/router` | 97.6% |
 | `internal/rules` | 99.1% |
-| `internal/server` | 92.9% |
+| `internal/server` | 93.0% |
 | `internal/tools` | 90.2% |
 | `internal/wgconf` | 97.5% |
 

@@ -66,6 +66,7 @@ type Server struct {
 	dnsHosts  map[string][]string
 	names     []string
 	system    []string
+	source    string
 	silent    string
 	checking  atomic.Bool
 	naming    bool
@@ -448,9 +449,9 @@ func (server *Server) watchSystem() {
 	if !server.options.HostNetwork {
 		return
 	}
-	system := link.HostServers(server.options.Tools.ResolvConf)
+	system, source := link.HostServers(server.options.Tools.ResolvConf)
 	server.mutex.Lock()
-	changed := !slices.Equal(system, server.system)
+	changed := !slices.Equal(system, server.system) || source != server.source
 	server.mutex.Unlock()
 	if changed {
 		server.notify()
@@ -619,14 +620,18 @@ func (server *Server) synchronize() {
 			generated.Inbounds[index].Enabled = false
 		}
 	}
-	system := link.HostServers(server.options.Tools.ResolvConf)
+	system, source := link.HostServers(server.options.Tools.ResolvConf)
 	server.mutex.Lock()
-	hosts, changed := maps.Clone(server.dnsHosts), !slices.Equal(system, server.system)
-	server.system = system
+	hosts := maps.Clone(server.dnsHosts)
+	changed := !slices.Equal(system, server.system) || source != server.source
+	server.system, server.source = system, source
 	server.mutex.Unlock()
-	if changed {
-		server.options.Logf("DNS servers of the host: %v", cmp.Or(strings.Join(system, ", "),
-			"none"))
+	if changed && source != "" {
+		server.options.Logf("DNS servers of the host: %v (from %v)", strings.Join(system, ", "),
+			source)
+	} else if changed {
+		server.options.Logf("DNS servers of the host: none (no usable server in %v)",
+			strings.Join(server.options.Tools.ResolvConf, ", "))
 	}
 	options := router.Options{Socket: server.mihomo.Socket(), ProxyBind: server.options.ProxyBind,
 		Capture:   server.options.HostNetwork && snapshot.Settings.Capture,

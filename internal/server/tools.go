@@ -653,7 +653,7 @@ func (server *Server) resolveVia(ctx context.Context, text string, host string) 
 func (server *Server) watchHost() {
 	snapshot := server.store.Snapshot()
 	server.mutex.Lock()
-	running, system := server.running, server.system
+	running, system, source := server.running, server.system, server.source
 	server.mutex.Unlock()
 	if !running || !server.options.HostNetwork || !snapshot.Settings.Capture ||
 		len(snapshot.Settings.DNS.Servers) != 0 {
@@ -668,12 +668,12 @@ func (server *Server) watchHost() {
 		}
 		go func() {
 			defer server.checking.Store(false)
-			server.checkHost(transport, targets)
+			server.checkHost(transport, targets, source)
 		}()
 	}
 }
 
-func (server *Server) checkHost(transport tools.Transport, targets []string) {
+func (server *Server) checkHost(transport tools.Transport, targets []string, source string) {
 	ctx, cancel := context.WithTimeout(context.Background(), hostCheckTimeout)
 	defer cancel()
 	failures, group := make([]error, len(targets)), sync.WaitGroup{}
@@ -689,12 +689,16 @@ func (server *Server) checkHost(transport tools.Transport, targets []string) {
 			reasons = append(reasons, err.Error())
 		}
 	}
+	servers := strings.Join(targets, ", ")
+	if source != "" {
+		servers = fmt.Sprintf("%v from %v", servers, source)
+	}
 	if len(targets) == 0 || len(reasons) < len(targets) {
 		server.warnHost("", nil)
 	} else {
 		server.warnHost(fmt.Sprintf("DNS servers of the host do not answer (%v): names of the "+
 			"host do not resolve; if the host moved to another network, restart the container "+
-			"or set the default DNS servers in Settings", strings.Join(targets, ", ")), reasons)
+			"or set the default DNS servers in Settings", servers), reasons)
 	}
 }
 

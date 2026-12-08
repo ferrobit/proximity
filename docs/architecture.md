@@ -262,7 +262,8 @@ capture the generator writes the servers of the host instead (`SystemServers`,
 fake-IP, up to 3. The mounted folders follow the host; `/etc/resolv.conf` is a copy that
 Docker makes when the container starts, a host that changes its network (NetworkManager
 without systemd-resolved writes the file itself) would leave it with servers of the old
-network.
+network. The log names the file the servers came from (`DNS servers of the host: … (from
+<file>)`), and so does the warning below.
 They are asked directly: the routing mark of mihomo passes the capture. Without such a
 server `1.1.1.1` and `8.8.8.8` answer and the router shows a warning. The server checks the
 files every 2 s and applies the configuration again when the list changes (another network

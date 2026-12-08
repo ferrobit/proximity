@@ -75,9 +75,13 @@
 
 ## DNS
 
-- [ ] **Log where the DNS servers of the host come from**
-  - `DNS servers of the host: … (from <file>)`, so a log tells a stale copy of
-    `/etc/resolv.conf` from a live list.
+- [x] **Log where the DNS servers of the host come from**
+  - Done: `link.HostServers` returns the file with the servers; the log says
+    `DNS servers of the host: … (from <file>)` or `none (no usable server in …)` when the
+    servers or the file change, and the Dashboard warning names the file too. So a log
+    tells a stale copy of `/etc/resolv.conf` from a live list. Tests:
+    `TestHostServers_Files`, `TestServer_SystemDNS`, `TestServer_HostCheck`. Docs: DNS,
+    architecture, troubleshooting.
 - [x] **Warn when the DNS servers of the host do not answer**
   - The user (2026-12-08): on a captured host DNS dies again and again, Tools shows DNS
     errors, the servers of the host are "lost"; only a new container helped. A stale server
