@@ -234,6 +234,7 @@ accepts a name, an address, `host:port` or a URL; `port` overrides it (default 4
 | `POST /api/time/check` | 2 | Check the time now → the new state |
 | `GET /api/log` | 2 | The system log: the log of the server and of mihomo since the start, the last 10000 lines → `{lines: ["2006-01-02 15:04:05 message"]}` |
 | `DELETE /api/log` | 2 | Clear the system log (the output of the container stays) |
+| `GET /api/report` | 2 | The diagnostic report as a ZIP file (`Content-Type: application/zip`, `Content-Disposition: attachment; filename="proximity-report-<date>-<time>.zip"`): `summary.txt`, `status.json`, `checks.txt`, `config.json` and `router.json` with secrets replaced by `<redacted>`, `network.txt`, `host-files.txt`, `storage.txt`, `logs/system.log`, `logs/outbound-<id>.log`, `logs/inbound-<id>.log` |
 | `GET /api/problems` | 1 | Problems found in the settings file at start: `{time, backup, items: [{kind, id, reason, kept}]}`. `kind` is `file`, `settings`, `user`, `outbound`, `fallback`, `route` or `inbound`; `kept: false` — the element was dropped, `kept: true` — a route or an inbound that stays but points to a dropped element; `backup` is the name of the copy of the damaged file in the settings folder. Empty `items` — no problems |
 | `DELETE /api/problems` | 3 | Dismiss the report (the copy of the file stays) |
 | `GET /api/backup` | 2 | Export the configuration (without users) |

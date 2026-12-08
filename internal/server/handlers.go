@@ -208,6 +208,7 @@ func (server *Server) register() {
 	server.handle("POST /api/router/{action}", 2, server.controlRouter)
 	server.handle("GET /api/log", 2, server.getSystemLog)
 	server.handle("DELETE /api/log", 2, server.clearSystemLog)
+	server.handle("GET /api/report", 2, server.getReport)
 	server.handle("GET /api/problems", 1, server.getProblems)
 	server.handle("DELETE /api/problems", 3, server.clearProblems)
 	server.handle("GET /api/backup", 2, server.exportBackup)

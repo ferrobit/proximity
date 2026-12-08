@@ -43,8 +43,30 @@ async function request(method, path, body, quiet) {
   return data
 }
 
+// NOTE: A file from the server (the report) comes as it is, not as JSON; its name is in
+// Content-Disposition.
+async function download(path) {
+  const response = await fetch(path, { headers: { 'X-Requested-With': 'proximity' }, credentials: 'same-origin' })
+  checkInstance(response)
+  if (!response.ok) {
+    let data = null
+    try {
+      data = await response.json()
+    } catch (error) {
+      data = null
+    }
+    if (response.status === 401) {
+      events.unauthorized()
+    }
+    throw new Error((data && data.error) || `request failed (${response.status})`)
+  }
+  const match = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') || '')
+  return { blob: await response.blob(), name: match ? match[1] : 'proximity-download' }
+}
+
 export const api = {
   get: (path, quiet) => request('GET', path, undefined, quiet),
+  download,
   post: (path, body) => request('POST', path, body === undefined ? {} : body),
   put: (path, body) => request('PUT', path, body),
   remove: (path) => request('DELETE', path)

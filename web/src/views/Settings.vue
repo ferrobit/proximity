@@ -164,8 +164,10 @@
           <h3 class="pane-subtitle"><FileSearchOutlined /> Diagnostics</h3>
           <a-card size="small" class="settings-card">
             <p class="muted">The system log is the log of Proximity itself and of its router: starts and stops, applied configurations, DNS servers of the host, warnings and errors. It is the same as the output of the container (docker logs), kept in memory since the container started.</p>
+            <p class="muted">The report is one ZIP file to send to whoever helps you: the state of the router, outbounds and inbounds, warnings, all logs, the configuration and the router configuration without passwords and keys, checks of the DNS servers, the network setup of the host (addresses, routes, firewall rules) and the list of files in the settings folder. Making it takes up to 10 seconds.</p>
             <a-space wrap>
               <a-button @click="logVisible = true"><template #icon><FileTextOutlined /></template>System log</a-button>
+              <a-button type="primary" :loading="reporting" @click="createReport"><template #icon><FileZipOutlined /></template>Create report</a-button>
             </a-space>
           </a-card>
         </div>
@@ -181,7 +183,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { message, Modal } from 'ant-design-vue'
 import {
-  ApiOutlined, AppstoreOutlined, ClockCircleOutlined, DatabaseOutlined, DeleteOutlined, DeploymentUnitOutlined, DownloadOutlined, FileSearchOutlined, FileTextOutlined, GlobalOutlined, HeartOutlined, PauseCircleOutlined, PlayCircleOutlined,
+  ApiOutlined, AppstoreOutlined, ClockCircleOutlined, DatabaseOutlined, DeleteOutlined, DeploymentUnitOutlined, DownloadOutlined, FileSearchOutlined, FileTextOutlined, FileZipOutlined, GlobalOutlined, HeartOutlined, PauseCircleOutlined, PlayCircleOutlined,
   PoweroffOutlined, ReloadOutlined, SaveOutlined, SettingOutlined, StopOutlined, SyncOutlined, TeamOutlined, UploadOutlined
 } from '@ant-design/icons-vue'
 import { api, canEdit, isAdmin, loadSession, session } from '../api'
@@ -212,6 +214,7 @@ const exporting = ref(false)
 const importing = ref(false)
 const clearing = ref(false)
 const logVisible = ref(false)
+const reporting = ref(false)
 const saving = ref(false)
 const acting = ref('')
 const router = computed(() => (props.overview ? props.overview.router : null))
@@ -386,6 +389,23 @@ async function exportBackup() {
     message.error(error.message)
   } finally {
     exporting.value = false
+  }
+}
+
+async function createReport() {
+  reporting.value = true
+  try {
+    const { blob, name } = await api.download('/api/report')
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(blob)
+    link.download = name
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+    message.success(`Report saved: ${name}`)
+  } catch (error) {
+    message.error(error.message)
+  } finally {
+    reporting.value = false
   }
 }
 

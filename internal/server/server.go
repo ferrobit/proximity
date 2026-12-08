@@ -705,13 +705,22 @@ func (server *Server) handle(pattern string, level int, action action) {
 			http.SetCookie(writer, cookie)
 			result = map[string]bool{"ok": true}
 		}
-		writer.Header().Set("Content-Type", "application/json")
 		writer.Header().Set("Cache-Control", "no-store")
 		writer.Header().Set(instanceHeader, server.instance)
 		writer.Header().Set("X-Proximity-Time", fmt.Sprintf("%.2f",
 			float64(time.Since(started).Microseconds())/1000))
-		writer.WriteHeader(code)
-		if err = json.NewEncoder(writer).Encode(result); err != nil {
+		if file, found := result.(attachment); found {
+			writer.Header().Set("Content-Type", file.kind)
+			writer.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q",
+				file.name))
+			writer.WriteHeader(code)
+			_, err = writer.Write(file.data)
+		} else {
+			writer.Header().Set("Content-Type", "application/json")
+			writer.WriteHeader(code)
+			err = json.NewEncoder(writer).Encode(result)
+		}
+		if err != nil {
 			server.options.Logf("failed to write response '%v': %v", pattern, err)
 		}
 	})

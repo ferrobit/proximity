@@ -786,6 +786,19 @@ document `proximity-openvpn-test-report.md`.
 
 ## Diagnostics
 
+- [x] **Diagnostic report in one file**
+  - The user (2026-12-08): Proximity runs on hosts in other offices; when it breaks there is
+    no time to collect files and screenshots. One button must make a report with the logs,
+    the state and the configuration without secrets.
+  - Done: `GET /api/report` (Operator) returns a ZIP (`attachment`, the `handle` writes it
+    as it is): `summary.txt`, `status.json`, `checks.txt` (DNS servers of the host asked
+    through `DIRECT`, `example.com` through the router and the container), `config.json`
+    and `router.json` (`maskConfig`, `maskRouter`: passwords, user names of proxies, keys,
+    inline blocks of OpenVPN profiles, AmneziaWG keys → `<redacted>`), `network.txt` (`ip`,
+    `iptables`, `ip6tables`, `ipset`), `host-files.txt`, `storage.txt`, `logs/`.
+    **Settings → Miscellaneous → [Diagnostics] → Create report** downloads it
+    (`api.download`). Tests: `TestMaskConfig_Secrets`, `TestMaskRouter_Secrets`,
+    `TestServer_Report`. Docs: user guide, API, troubleshooting.
 - [x] **System log in the web UI**
   - The user (2026-12-08): the log of the container is seen only from outside
     (`docker logs`); the hosts are in other offices, a log viewer in the browser is needed.

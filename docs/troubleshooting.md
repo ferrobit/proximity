@@ -21,6 +21,10 @@ browser (Operator or Administrator), or on the host:
 scripts/proximity.sh logs -f --tail 200
 ```
 
+To ask for help, press **Settings → Miscellaneous → [Diagnostics] → Create report** and send
+the ZIP file: it holds the state, the logs, the configuration without passwords and keys, the
+DNS checks and the network setup of the host ([what is inside](user-guide.md#miscellaneous)).
+
 ---
 
 ## The web UI does not open

@@ -830,6 +830,24 @@ host, warnings and errors. It is the output of the container (`docker logs`), ke
 memory since the container started (the last 10000 lines), so it is there when the host is
 far away.
 
+**Create report** downloads one ZIP file to send to whoever helps you
+(`proximity-report-<date>-<time>.zip`, ready in up to 10 seconds):
+
+| File | What is inside |
+|---|---|
+| `summary.txt` | Version, uptime, host network and capture, router state and failure, warnings, problems of the settings file, DNS servers of the host and the file they came from, clock, every outbound and inbound with its state |
+| `status.json` | The same and more for a program: states, traffic, unreachable routes |
+| `checks.txt` | Every DNS server of the host asked right now (through `DIRECT` of the router when it runs), `example.com` through the router and through the resolver of the container |
+| `config.json` | The configuration; passwords, user names of proxies and VPNs, keys, the inline blocks of OpenVPN profiles, `PrivateKey` and `PresharedKey` of AmneziaWG and password hashes are replaced with `<redacted>` |
+| `router.json` | The configuration of mihomo with passwords, user names and secrets replaced |
+| `network.txt` | `ip address`, `ip rule`, `ip route show table all` (IPv4 and IPv6), `iptables -S` and `ip6tables -S` of the tables filter, nat and mangle, `ipset list -t` |
+| `host-files.txt` | The files with the DNS servers of the host (`/run/NetworkManager/…`, `/etc/resolv.conf`, `/run/systemd/resolve/resolv.conf`), `/etc/hosts`, `ip_forward` |
+| `storage.txt` | The files in the settings and runtime folders: mode, time, size (no content) |
+| `logs/` | The system log and the log of every outbound and inbound |
+
+Addresses of servers, names of inbound users and certificates stay: they are needed to
+understand the setup. Look through the file before you send it to a stranger.
+
 ## Themes
 
 The 🎨 button in the header opens the theme menu; the choice is stored in the browser

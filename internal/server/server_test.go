@@ -1,6 +1,7 @@
 package server
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"crypto/tls"
@@ -8,13 +9,16 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
+	"io"
 	"io/fs"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -220,6 +224,62 @@ func TestLoginGuard_Lockout(t *testing.T) {
 		require.Equal(t, map[string]int{"address 198.51.100.1": loginPruneSize,
 			"address 198.51.100.2": 1, "user late": 1}, failureCounts(guard))
 	}
+}
+
+func TestMaskConfig_Secrets(t *testing.T) {
+	source := config.Config{Secret: "session-secret",
+		Users: []config.User{{Name: "admin", PasswordHash: "hash-value"}},
+		Outbounds: []config.Outbound{{ID: "socks", Type: config.TypeSocks5,
+			Socks5: &config.Socks5Options{Username: "alice", Password: "socks-password"}},
+			{ID: "http", Type: config.TypeHTTP, HTTP: &config.HTTPOptions{Password: "http-password"}},
+			{ID: "vpn", Type: config.TypeOpenVPN, OpenVPN: &config.OpenVPNOptions{
+				Config: "remote vpn.test 1194\n<ca>\nCA-DATA\n</ca>\n<key>\nKEY-DATA\n</key>\n" +
+					"<a>\nx\n</b>\n", Password: "vpn-password", OTPKey: "otp-secret"}},
+			{ID: "awg", Type: config.TypeAmneziaWG, AmneziaWG: &config.AmneziaWGOptions{
+				Config: "[Interface]\nPrivateKey = PRIVATE\nAddress = 10.0.0.2/32\n[Peer]\n" +
+					"presharedkey=SHARED\nEndpoint = 192.0.2.1:51820\n"}}},
+		Inbounds: []config.Inbound{{ID: "in",
+			Users:  []config.InboundUser{{Name: "bob", Password: "bob-password"}},
+			Socks5: &config.Socks5Server{Key: "tls-key"},
+			OpenVPN: &config.OpenVPNServer{CAKey: "ca-key", Key: "server-key",
+				ClientKey: "client-key", TLSCrypt: "crypt-key", OTPKey: "inbound-otp"}}},
+		Legacy: config.Legacy{Endpoints: []config.Outbound{{ID: "old"}}}}
+	result := maskConfig(source)
+	require.Equal(t, "session-secret", source.Secret)
+	require.Equal(t, "socks-password", source.Outbounds[0].Socks5.Password)
+	require.Equal(t, "bob-password", source.Inbounds[0].Users[0].Password)
+	data := string(marshalReport(result))
+	for _, secret := range []string{"session-secret", "hash-value", "alice", "socks-password",
+		"http-password", "CA-DATA", "KEY-DATA", "vpn-password", "otp-secret", "PRIVATE",
+		"SHARED", "bob-password", "tls-key", "ca-key", "server-key", "client-key", "crypt-key",
+		"inbound-otp", "old"} {
+		require.NotContains(t, data, secret)
+	}
+	require.Equal(t, "remote vpn.test 1194\n<ca>\n<redacted>\n</ca>\n<key>\n<redacted>\n</key>\n"+
+		"<a>\nx\n</b>\n", result.Outbounds[2].OpenVPN.Config)
+	require.Equal(t, "[Interface]\nPrivateKey = <redacted>\nAddress = 10.0.0.2/32\n[Peer]\n"+
+		"presharedkey=<redacted>\nEndpoint = 192.0.2.1:51820\n", result.Outbounds[3].AmneziaWG.Config)
+	require.Equal(t, "", result.Outbounds[1].HTTP.Username)
+	require.Equal(t, "", result.Outbounds[2].OpenVPN.KeyPassword)
+	require.Equal(t, "admin", result.Users[0].Name)
+	require.Equal(t, "bob", result.Inbounds[0].Users[0].Name)
+	require.Empty(t, result.Endpoints)
+}
+
+func TestMaskRouter_Secrets(t *testing.T) {
+	require.Equal(t, "router configuration does not exist\n", string(maskRouter(nil)))
+	require.Contains(t, string(maskRouter([]byte("{"))), "failed to parse router configuration")
+	data := string(maskRouter([]byte(`{"secret":"s1","proxies":[{"name":"p","password":"p1",` +
+		`"port":1}],"listeners":[{"users":[{"username":"u1","password":""}]}],` +
+		`"hosts":{"a.test":["192.0.2.1"]}}`)))
+	require.NotContains(t, data, "s1")
+	require.NotContains(t, data, "p1")
+	require.NotContains(t, data, "u1")
+	require.Contains(t, data, `"name": "p"`)
+	require.Contains(t, data, `"password": ""`)
+	require.Contains(t, data, `"secret": "<redacted>"`)
+	require.Contains(t, data, "192.0.2.1")
+	require.Contains(t, string(marshalReport(make(chan int))), "failed to encode report data")
 }
 
 func TestNew_Problems(t *testing.T) {
@@ -1584,6 +1644,97 @@ func TestServer_Rename(t *testing.T) {
 		require.Equal(t, "Chain", snapshot.Fallbacks[0].ID)
 		require.Equal(t, "Work", snapshot.Routes[0].ID)
 		require.Equal(t, "Chain", snapshot.Routes[0].Target)
+	}
+}
+
+func TestServer_Report(t *testing.T) {
+	server := makeServer(t)
+	admin := login(t, server, "admin", "secret123")
+	code, body, _ := call(t, server, admin, http.MethodPost, "/api/users",
+		userRequest{Name: "viewer", Password: "viewer123", Confirm: "viewer123",
+			Role: config.RoleUser})
+	require.Equal(t, http.StatusOK, code, body)
+	viewer := login(t, server, "viewer", "viewer123")
+	code, body, _ = call(t, server, admin, http.MethodPost, "/api/outbounds",
+		config.Outbound{Type: config.TypeSocks5, Enabled: true, Socks5: &config.Socks5Options{
+			Server: "192.0.2.1", Port: 1080, Username: "alice", Password: "hidden-password"}})
+	require.Equal(t, http.StatusOK, code, body)
+	code, body, _ = call(t, server, admin, http.MethodPost, "/api/inbounds",
+		map[string]any{"type": config.TypeSocks5, "enabled": true, "users": []map[string]any{
+			{"enabled": true, "name": "bob", "password": "inbound-password"}}})
+	require.Equal(t, http.StatusOK, code, body)
+	server.synchronize()
+	server.mutex.Lock()
+	server.system, server.source = []string{"127.0.0.1"}, "/test/resolv.conf"
+	server.mutex.Unlock()
+	code, _, _ = call(t, server, viewer, http.MethodGet, "/api/report", nil)
+	require.Equal(t, http.StatusForbidden, code)
+	request := httptest.NewRequest(http.MethodGet, "/api/report", nil)
+	request.AddCookie(admin)
+	recorder := httptest.NewRecorder()
+	server.mux.ServeHTTP(recorder, request)
+	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
+	require.Equal(t, "application/zip", recorder.Header().Get("Content-Type"))
+	require.Regexp(t, `^attachment; filename="proximity-report-\d{8}-\d{6}\.zip"$`,
+		recorder.Header().Get("Content-Disposition"))
+	archive, err := zip.NewReader(bytes.NewReader(recorder.Body.Bytes()),
+		int64(recorder.Body.Len()))
+	require.NoError(t, err)
+	files := map[string]string{}
+	for _, file := range archive.File {
+		reader, err := file.Open()
+		require.NoError(t, err)
+		data, err := io.ReadAll(reader)
+		require.NoError(t, err)
+		require.NoError(t, reader.Close())
+		files[file.Name] = string(data)
+	}
+	require.Equal(t, []string{"checks.txt", "config.json", "host-files.txt",
+		"logs/inbound-SOCKS5-1.log", "logs/outbound-SOCKS5-1.log", "logs/system.log",
+		"network.txt", "router.json", "status.json", "storage.txt", "summary.txt"},
+		slices.Sorted(maps.Keys(files)))
+	snapshot := server.store.Snapshot()
+	for name, data := range files {
+		for _, secret := range []string{"hidden-password", "inbound-password", "alice",
+			snapshot.Secret, snapshot.Users[0].PasswordHash} {
+			require.NotContains(t, data, secret, name)
+		}
+	}
+	require.Contains(t, files["config.json"], `"password": "<redacted>"`)
+	require.Contains(t, files["config.json"], `"name": "bob"`)
+	require.True(t, json.Valid([]byte(files["status.json"])))
+	require.Contains(t, files["summary.txt"], "Proximity report, created ")
+	require.Contains(t, files["summary.txt"],
+		"DNS servers of the host: 127.0.0.1 (from /test/resolv.conf)")
+	require.Contains(t, files["summary.txt"], "Outbounds (1):\n  - 'SOCKS5 1' socks5, enabled true")
+	require.Contains(t, files["summary.txt"], "Inbounds (1):\n  - 'SOCKS5 1' socks5 port ")
+	require.True(t, strings.HasPrefix(files["checks.txt"],
+		"DNS server of the host 127.0.0.1:53 from the container: "), files["checks.txt"])
+	require.Contains(t, files["checks.txt"],
+		"\nResolver of the router, example.com: the router does not run\n")
+	require.Contains(t, files["checks.txt"], "\nResolver of the container, example.com: ")
+	require.Contains(t, files["network.txt"], "$ "+server.options.Tools.IP+" address show\n")
+	require.Contains(t, files["network.txt"], "failed to run '"+server.options.Tools.IP+"'")
+	require.Contains(t, files["host-files.txt"], "==> /etc/hosts <==\n")
+	require.Contains(t, files["storage.txt"], "proximity.json")
+	require.Contains(t, files["logs/system.log"], "created administrator 'admin'")
+	require.Contains(t, strings.Join(server.journal.snapshot(), "\n"),
+		"report created by 'admin'")
+	{
+		server.mutex.Lock()
+		server.system, server.source = []string{}, ""
+		server.mutex.Unlock()
+		server.options.Tools.ResolvConf = []string{"/test/missing.conf"}
+		server.options.Tools.Iptables, server.options.RunPath = "/bin/true", ""
+		summary := string(server.reportSummary(server.store.Snapshot(), time.Now()))
+		require.Contains(t, summary,
+			"DNS servers of the host: none (no usable server in /test/missing.conf)")
+		network := string(server.reportNetwork(context.Background()))
+		require.Contains(t, network, "$ /bin/true -w -t nat -S\n\n")
+		require.Contains(t, string(server.reportHostFiles()),
+			"==> /test/missing.conf <==\nfailed to read file: ")
+		require.NotEmpty(t, server.reportStorage())
+		require.Empty(t, joinLines(nil))
 	}
 }
 
