@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Runs docker compose for Proximity with the per-OS configuration folder.
-# Usage: scripts/proximity.sh up -d --build | stop | start | down | logs -f | ps
+# Usage: scripts/proximity.sh up -d --build | stop | start | down | rm | logs -f | ps
+# "rm" (or "remove") deletes the container and its image without building anything; the
+# configuration folder stays, so a later "up" starts with the same settings.
 # Linux uses the host network (all host traffic is routed through Proximity);
 # set PROXIMITY_NETWORK=bridge to get an isolated container with a plain proxy port.
 # The variables in "saved" below are written to proximity.env in the configuration folder
@@ -32,6 +34,11 @@ fi
 cd "$(dirname "$0")/.."
 if [ "$#" -eq 0 ]; then
     set -- up -d --build
+fi
+if [ "$1" = rm ] || [ "$1" = remove ]; then
+    shift
+    echo "proximity: removing the container and the image; the config folder stays"
+    set -- down --rmi all --remove-orphans "$@"
 fi
 if [ "$1" = up ]; then
     {

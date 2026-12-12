@@ -482,6 +482,13 @@ Found by a review of the whole project (code, tests, build, security), not by a 
     Coverage totals are not recounted (the two machine-dependent server tests, see Build):
     the test count and the `internal/clock` row are set by hand; recount in a sandbox.
 
+## Run script
+
+- [x] **Remove the container without a build**
+  - Done 2026-12-12: `scripts/proximity.sh rm` (or `remove`, also in `proximity.ps1`) runs
+    `docker compose down --rmi all --remove-orphans`: container and image are deleted, the
+    configuration folder stays. `docs/getting-started.md`.
+
 ## OpenVPN
 
 All three tests use full auth: PKI (CA, server and client certificates

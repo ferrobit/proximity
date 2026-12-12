@@ -1,5 +1,7 @@
 # Runs docker compose for Proximity on Windows with the configuration folder in %APPDATA%.
-# Usage: .\scripts\proximity.ps1 up -d --build | stop | start | down | logs -f | ps
+# Usage: .\scripts\proximity.ps1 up -d --build | stop | start | down | rm | logs -f | ps
+# "rm" (or "remove") deletes the container and its image without building anything; the
+# configuration folder stays, so a later "up" starts with the same settings.
 # The variables in $saved are written to proximity.env in the configuration folder by "up"
 # and reused by later runs, so a rebuilt container gets the same settings; set a variable
 # again to change it. After a reboot Docker starts the container again when it was running
@@ -24,6 +26,10 @@ Set-Location (Join-Path $PSScriptRoot "..")
 $arguments = $args
 if ($arguments.Count -eq 0) {
     $arguments = @("up", "-d", "--build")
+}
+if (($arguments[0] -eq "rm") -or ($arguments[0] -eq "remove")) {
+    Write-Host "proximity: removing the container and the image; the config folder stays"
+    $arguments = @("down", "--rmi", "all", "--remove-orphans") + @($arguments | Select-Object -Skip 1)
 }
 if ($arguments[0] -eq "up") {
     $lines = @("# Settings of 'scripts\proximity.ps1 up', reused by later runs; edit or delete to change.")

@@ -55,7 +55,12 @@ scripts/proximity.sh logs -f     # logs
 scripts/proximity.sh stop        # stop; it stays stopped after a reboot
 scripts/proximity.sh start       # start again
 scripts/proximity.sh down        # stop and remove the container
+scripts/proximity.sh rm          # remove the container and its image, nothing is built
 ```
+
+`rm` (or `remove`) runs `docker compose down --rmi all --remove-orphans`: the container and
+the `proximity` image are deleted, the configuration folder stays, so a later `up` starts
+with the same settings. On Windows: `.\scripts\proximity.ps1 rm`.
 
 Open <http://localhost:8899>.
 
