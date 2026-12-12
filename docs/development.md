@@ -302,13 +302,13 @@ The header of `README.md` (two badges and a line), the first line of
 [Project status](status.md) and the table below show the number of tests and the coverage. Run `make coverage-docs` after every
 change of the Go code: it replaces these numbers and changes nothing else.
 
-Current state (version 1.2.0): **207 tests, all passing, 94.0% total statement coverage.**
+Current state (version 1.2.0): **211 tests, all passing, 94.0% total statement coverage.**
 
 | Package | Coverage |
 |---|---|
 | `cmd/proximity` | 81.5% |
 | `internal/auth` | 94.1% |
-| `internal/clock` | 97.0% |
+| `internal/clock` | 96.5% |
 | `internal/config` | 96.4% |
 | `internal/geoip` | 91.7% |
 | `internal/link` | 91.4% |

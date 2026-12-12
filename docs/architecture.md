@@ -395,6 +395,21 @@ Proximity never does it and keeps its own time instead: the host clock plus an o
   (leap indicator 3, stratum 0) and with a foreign originate timestamp, and takes the
   median offset. With transparent capture the requests carry the capture mark and bypass
   the TUN device.
+- The name of an NTP server is asked from the DNS servers of the host first
+  (`link.DirectResolve`: the servers of `link.HostServers`, the capture mark, 1.5 s), then
+  through the router (`server.resolve`). The router alone used to fail after a boot: while
+  the host is captured, the resolver of the system answers with fake-IP, and the DNS of the
+  router may leave through an OpenVPN outbound that itself waits for synchronized time; with
+  the NTP daemon of the host captured too, nothing synchronized until a container restart.
+- When no server answers, the message ends with the error of the first server in the list.
+- The loop compares the wall clock with `CLOCK_BOOTTIME` every 2 s (it counts suspend and
+  is never set). A difference of 500 ms or more is a step of the host clock: a `corrected`
+  offset moves by the step at once (the offset was measured against the old host clock) and
+  the check runs again. Without it an NTP daemon of the host that stepped the clock after
+  Proximity had corrected it left Proximity's time off by the step until the next check.
+- `time_check_off`: no requests, state `disabled`, offset 0, OpenVPN does not wait.
+- Every change of the state or of the applied offset and every step goes to the system log
+  (`time: …`).
 - The kernel synchronization flag is read with `adjtimex` (read-only, no privileges).
 - States: `host` — the median offset is within the tolerance, or no server answers but the
   kernel reports a synchronized clock; `corrected` — the offset is larger, Proximity uses

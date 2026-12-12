@@ -175,6 +175,9 @@ func internalNew(options Options) (*Server, error) {
 		server.clock = clock.NewWith(filepath.Join(options.RunPath, "clock.json"),
 			server.queryTime, clock.KernelSynchronized)
 	}
+	server.clock.SetLog(func(format string, arguments ...any) {
+		options.Logf("time: "+format, arguments...)
+	})
 	// NOTE: An open page compares this value with the one it saw first and reloads itself
 	// after a restart or an update.
 	server.instance = strconv.FormatInt(server.started.UnixNano(), 36)
@@ -376,12 +379,18 @@ func (server *Server) startNames() {
 	}
 }
 
+// NOTE: The name of an NTP server is asked from the DNS servers of the host first, past the
+// router and the capture (link.DirectResolve), and only then through the router.
 func (server *Server) queryTime(ctx context.Context, address string, mark int) (time.Duration,
 	error) {
 	if server.manager == nil {
 		return clock.Query(ctx, address, mark)
 	}
-	target, err := server.manager.ResolveTarget(ctx, address)
+	resolveFuncs := []link.ResolveFunc{}
+	if system, _ := link.HostServers(server.options.Tools.ResolvConf); len(system) != 0 {
+		resolveFuncs = append(resolveFuncs, link.DirectResolve(system, mark))
+	}
+	target, err := link.ResolveTarget(ctx, address, append(resolveFuncs, server.resolve)...)
 	if err != nil {
 		return 0, fmt.Errorf("failed to resolve NTP server '%v': %w", address, err)
 	}
@@ -773,7 +782,7 @@ func (server *Server) clockOptions(settings config.Settings) clock.Options {
 	servers, tolerance, interval := settings.TimeSync()
 	result := clock.Options{Servers: servers, Tolerance: time.Duration(tolerance) * time.Second,
 		Interval: time.Duration(interval) * time.Second,
-		Wait:     time.Duration(settings.TimeWait) * time.Second}
+		Wait:     time.Duration(settings.TimeWait) * time.Second, Disabled: settings.TimeCheckOff}
 	if server.options.HostNetwork && settings.Capture {
 		result.Mark = link.CaptureMark
 	}

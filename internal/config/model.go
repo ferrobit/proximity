@@ -40,6 +40,7 @@ type Settings struct {
 	TimeTolerance       int        `json:"time_tolerance"`
 	TimeInterval        int        `json:"time_interval"`
 	TimeWait            int        `json:"time_wait"`
+	TimeCheckOff        bool       `json:"time_check_off"`
 	DNS                 DNSOptions `json:"dns"`
 }
 

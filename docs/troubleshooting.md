@@ -341,6 +341,19 @@ Proximity adds a rule by tunnel source address, so strict reverse path filtering
 reason: the answers of DNS servers to the router pass the filter. The bridge compose file additionally sets `rp_filter=2` and
 `src_valid_mark=1` inside the container. If you run a custom setup, apply the same sysctls.
 
+## Time is not synchronized after a boot
+
+*Settings → Time synchronization* shows the reason after the colon, the system log has
+every change (`time: …`).
+- `failed to resolve NTP server …`: neither the DNS servers of the host nor the router
+  answer. Check the files of the DNS servers of the host (`DNS servers of the host: …` in the
+  log) or put IP addresses of NTP servers into the settings (*Synchronize automatically*
+  off).
+- `failed to read response of NTP server …`: UDP port 123 is blocked.
+- `host clock is set … forward, checking again`: the NTP daemon of the host stepped the
+  clock; Proximity follows by itself.
+- When the host clock is surely right and nothing helps, turn *Check the time* off.
+
 ## Reporting a problem
 
 Please include:

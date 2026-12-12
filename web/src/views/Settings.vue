@@ -124,27 +124,32 @@
               <a-button v-if="canEdit()" size="small" :disabled="false" :loading="checkingTime" @click="checkTime">
                 <template #icon><SyncOutlined /></template>Check now</a-button>
             </div>
-            <a-form-item extra="Proximity compares the host clock with NTP servers and never changes it. When the host clock is wrong, OpenVPN clients and servers run with Proximity's own time: certificates and one-time codes (TOTP) need exact time.">
-              <a-checkbox :checked="!misc.time_manual" @change="misc.time_manual = !$event.target.checked">Synchronize automatically</a-checkbox>
+            <a-form-item extra="Proximity compares the host clock with NTP servers and never changes it. When the host clock is wrong, OpenVPN clients and servers run with Proximity's own time: certificates and one-time codes (TOTP) need exact time. Off: the host clock is used as it is and OpenVPN does not wait for synchronization.">
+              <a-checkbox :checked="!misc.time_check_off" @change="misc.time_check_off = !$event.target.checked">Check the time</a-checkbox>
             </a-form-item>
-            <p v-if="!misc.time_manual" class="muted">NTP servers {{ defaultTimeServers.join(', ') }}; allowed deviation of the host clock 1 s; checked every hour.</p>
-            <a-row v-else :gutter="16">
-              <a-col :span="12"><a-form-item label="NTP servers" name="time_servers"
-                :rules="[{ required: true, type: 'array', min: 1, max: 10, message: '1…10 servers' }]" extra="Host name or IP address, optionally with :port">
-                <a-select v-model:value="misc.time_servers" mode="tags" :open="false" :token-separators="[',', ' ']" placeholder="time.example.com" /></a-form-item></a-col>
-              <a-col :span="6"><a-form-item label="Allowed deviation, seconds" name="time_tolerance"
-                :rules="[{ required: true, type: 'number', min: 1, max: 600, message: '1…600' }]" extra="A larger deviation switches to Proximity's own time">
-                <a-input-number v-model:value="misc.time_tolerance" style="width: 100%" /></a-form-item></a-col>
-              <a-col :span="6"><a-form-item label="Check interval, seconds" name="time_interval"
-                :rules="[{ required: true, type: 'number', min: 60, max: 86400, message: '60…86400' }]">
-                <a-input-number v-model:value="misc.time_interval" style="width: 100%" /></a-form-item></a-col>
-            </a-row>
-            <a-row :gutter="16">
-              <a-col :span="12"><a-form-item label="Wait for synchronization, seconds" name="time_wait"
-                :rules="[{ required: true, type: 'number', min: 5, max: 600, message: '5…600' }]"
-                extra="OpenVPN starts only with synchronized time; after this wait the connection fails (5…600)">
-                <a-input-number v-model:value="misc.time_wait" style="width: 100%" /></a-form-item></a-col>
-            </a-row>
+            <template v-if="!misc.time_check_off">
+              <a-form-item>
+                <a-checkbox :checked="!misc.time_manual" @change="misc.time_manual = !$event.target.checked">Synchronize automatically</a-checkbox>
+              </a-form-item>
+              <p v-if="!misc.time_manual" class="muted">NTP servers {{ defaultTimeServers.join(', ') }}; allowed deviation of the host clock 1 s; checked every hour.</p>
+              <a-row v-else :gutter="16">
+                <a-col :span="12"><a-form-item label="NTP servers" name="time_servers"
+                  :rules="[{ required: true, type: 'array', min: 1, max: 10, message: '1…10 servers' }]" extra="Host name or IP address, optionally with :port">
+                  <a-select v-model:value="misc.time_servers" mode="tags" :open="false" :token-separators="[',', ' ']" placeholder="time.example.com" /></a-form-item></a-col>
+                <a-col :span="6"><a-form-item label="Allowed deviation, seconds" name="time_tolerance"
+                  :rules="[{ required: true, type: 'number', min: 1, max: 600, message: '1…600' }]" extra="A larger deviation switches to Proximity's own time">
+                  <a-input-number v-model:value="misc.time_tolerance" style="width: 100%" /></a-form-item></a-col>
+                <a-col :span="6"><a-form-item label="Check interval, seconds" name="time_interval"
+                  :rules="[{ required: true, type: 'number', min: 60, max: 86400, message: '60…86400' }]">
+                  <a-input-number v-model:value="misc.time_interval" style="width: 100%" /></a-form-item></a-col>
+              </a-row>
+              <a-row :gutter="16">
+                <a-col :span="12"><a-form-item label="Wait for synchronization, seconds" name="time_wait"
+                  :rules="[{ required: true, type: 'number', min: 5, max: 600, message: '5…600' }]"
+                  extra="OpenVPN starts only with synchronized time; after this wait the connection fails (5…600)">
+                  <a-input-number v-model:value="misc.time_wait" style="width: 100%" /></a-form-item></a-col>
+              </a-row>
+            </template>
             <a-divider orientation="left"><FileTextOutlined /> Event log</a-divider>
             <a-row :gutter="16">
               <a-col :span="12"><a-form-item label="Lines to keep in normal mode" name="log_lines" :rules="logLineRules"
@@ -234,11 +239,11 @@ const form = reactive({
   unreachable_lifetime: 86400, lifetime: 1, lifetime_unit: 86400, dns_text: '', dns_exit: '@host'
 })
 const targets = ref([])
-const miscFields = ['log_lines', 'verbose_log_lines', 'clear_log_on_restart', 'time_manual', 'time_servers', 'time_tolerance', 'time_interval', 'time_wait']
+const miscFields = ['log_lines', 'verbose_log_lines', 'clear_log_on_restart', 'time_manual', 'time_servers', 'time_tolerance', 'time_interval', 'time_wait', 'time_check_off']
 const defaultTimeServers = ['time.cloudflare.com', 'time.google.com', 'pool.ntp.org']
 const misc = reactive({
   log_lines: 300, verbose_log_lines: 3000, clear_log_on_restart: true, time_manual: false, time_servers: [...defaultTimeServers], time_tolerance: 1,
-  time_interval: 3600, time_wait: 60
+  time_interval: 3600, time_wait: 60, time_check_off: false
 })
 const time = ref({ state: 'checking', message: '', checked: 0 })
 const checkingTime = ref(false)
@@ -246,6 +251,7 @@ const timeStates = {
   host: ['success', 'Host clock is used'],
   corrected: ['warning', "Proximity's own time is used"],
   unsynchronized: ['error', 'Time is not synchronized'],
+  disabled: ['default', 'Time check is off'],
   checking: ['processing', 'Checking time']
 }
 const timeView = computed(() => {

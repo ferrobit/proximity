@@ -9,12 +9,14 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 )
 
 type ResolveFunc func(ctx context.Context, host string) ([]string, error)
 
 const maxHostServers = 3
+const directTimeout = 1500 * time.Millisecond
 
 var placeholders = netip.MustParsePrefix(CaptureFakeIPRange).Masked()
 var openvpnResolved = []string{"remote", "http-proxy", "socks-proxy"}
@@ -119,13 +121,31 @@ func usable(text string) bool {
 }
 
 func (manager *Manager) Lookup(ctx context.Context, host string) ([]string, error) {
-	if address, err := netip.ParseAddr(strings.Trim(host, "[]")); err == nil {
-		return []string{address.String()}, nil
-	}
 	resolveFunc := manager.options.Resolve
 	if resolveFunc == nil {
 		resolveFunc = SystemResolve
 	}
+	return Lookup(ctx, host, resolveFunc)
+}
+
+// NOTE: The resolvers are asked in turn until one gives a usable address; the error lists the
+// failure of every resolver.
+func Lookup(ctx context.Context, host string, resolveFuncs ...ResolveFunc) ([]string, error) {
+	if address, err := netip.ParseAddr(strings.Trim(host, "[]")); err == nil {
+		return []string{address.String()}, nil
+	}
+	failures := []string{}
+	for _, resolveFunc := range resolveFuncs {
+		result, err := lookupWith(ctx, host, resolveFunc)
+		if err == nil {
+			return result, nil
+		}
+		failures = append(failures, err.Error())
+	}
+	return nil, errors.New(strings.Join(failures, "; "))
+}
+
+func lookupWith(ctx context.Context, host string, resolveFunc ResolveFunc) ([]string, error) {
 	addresses, err := resolveFunc(ctx, host)
 	if err != nil {
 		return nil, err
@@ -153,17 +173,73 @@ func (manager *Manager) Lookup(ctx context.Context, host string) ([]string, erro
 }
 
 func (manager *Manager) ResolveTarget(ctx context.Context, target string) (string, error) {
+	resolveFunc := manager.options.Resolve
+	if resolveFunc == nil {
+		resolveFunc = SystemResolve
+	}
+	return ResolveTarget(ctx, target, resolveFunc)
+}
+
+func ResolveTarget(ctx context.Context, target string, resolveFuncs ...ResolveFunc) (string,
+	error) {
 	host, port, err := net.SplitHostPort(target)
 	if err != nil {
 		host, port = target, ""
 	}
-	addresses, err := manager.Lookup(ctx, host)
+	addresses, err := Lookup(ctx, host, resolveFuncs...)
 	if err != nil {
 		return "", err
 	} else if port == "" {
 		return addresses[0], nil
 	}
 	return net.JoinHostPort(addresses[0], port), nil
+}
+
+// NOTE: The DNS servers of the host are asked directly, with the mark that bypasses the
+// capture: the router may send DNS through an outbound that waits for synchronized time
+// itself, and the resolver of the system answers with fake-IP while the host is captured.
+// The names of NTP servers are resolved so, else time is never synchronized after a boot.
+func DirectResolve(servers []string, mark int) ResolveFunc {
+	return func(ctx context.Context, host string) ([]string, error) {
+		ctx, cancel := context.WithTimeout(ctx, directTimeout)
+		defer cancel()
+		failures := []string{}
+		for _, server := range servers {
+			resolver := &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network string,
+				_ string) (net.Conn, error) {
+				dialer, address := net.Dialer{Control: markControl(mark)}, server
+				if _, _, err := net.SplitHostPort(server); err != nil {
+					address = net.JoinHostPort(server, "53")
+				}
+				return dialer.DialContext(ctx, network, address)
+			}}
+			result, err := resolver.LookupHost(ctx, host)
+			if err == nil {
+				return result, nil
+			}
+			failures = append(failures, err.Error())
+		}
+		if len(failures) == 0 {
+			return nil, fmt.Errorf("failed to resolve '%v': the host has no DNS servers", host)
+		}
+		return nil, fmt.Errorf("failed to resolve '%v' through DNS servers of the host: %v", host,
+			strings.Join(failures, "; "))
+	}
+}
+
+func markControl(mark int) func(string, string, syscall.RawConn) error {
+	return func(_ string, _ string, connection syscall.RawConn) error {
+		var failure error
+		if err := connection.Control(func(descriptor uintptr) {
+			if mark != 0 {
+				failure = syscall.SetsockoptInt(int(descriptor), syscall.SOL_SOCKET,
+					syscall.SO_MARK, mark)
+			}
+		}); err != nil {
+			return err
+		}
+		return failure
+	}
 }
 
 func (runner *runner) dial(ctx context.Context, target string, mark int, device string,

@@ -253,7 +253,7 @@ Settings object:
   "log_lines": 300, "verbose_log_lines": 3000, "clear_log_on_restart": true,
   "time_manual": false,
   "time_servers": ["time.cloudflare.com", "time.google.com", "pool.ntp.org"],
-  "time_tolerance": 1, "time_interval": 3600, "time_wait": 60,
+  "time_tolerance": 1, "time_interval": 3600, "time_wait": 60, "time_check_off": false,
   "dns": {"servers": [], "exit": "@host"}
 }
 ```
@@ -281,7 +281,9 @@ Configurations and backups older than version 11 get `true`.
 shown above; `true`: `time_servers` (1…10 `host` or `host:port`), `time_tolerance`
 (seconds, 1…600) and `time_interval` (seconds, 60…86400) are used. `time_wait` (seconds,
 5…600) is always used: how long an OpenVPN client or server waits for synchronized time
-before it fails. Omitted or zero values mean the defaults.
+before it fails. Omitted or zero values mean the defaults. `time_check_off` (default
+`false`) turns the time check off: no NTP requests, the host clock is used as it is and
+OpenVPN does not wait (state `disabled`).
 
 Time state:
 
@@ -294,7 +296,8 @@ Time state:
 ```
 
 `state`: `checking`, `host` (the host clock is used), `corrected` (Proximity's own time is
-used), `unsynchronized`. `offset` is the measured difference to the NTP servers and
+used), `unsynchronized`, `disabled` (the check is off, the host clock is used). When no
+server answers, `message` ends with the error of the first server in the list. `offset` is the measured difference to the NTP servers and
 `applied` the offset Proximity uses, both in milliseconds; `host_synchronized` is the
 synchronization flag of the host kernel.
 

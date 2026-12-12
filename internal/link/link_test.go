@@ -1943,7 +1943,7 @@ func TestManager_Time(t *testing.T) {
 		manager, _ := start(makeClock(0, false), "")
 		status := waitState(t, manager, "VPN", StateFailed)
 		require.Equal(t, "time is not synchronized after 300ms: NTP servers are unreachable "+
-			"and host clock is not synchronized", status.Message)
+			"and host clock is not synchronized: unreachable", status.Message)
 		log := strings.Join(manager.Log("VPN"), "\n")
 		require.Contains(t, log, "waiting for time synchronization, at most 300ms")
 		require.NotContains(t, log, "attempt 2")

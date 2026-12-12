@@ -797,12 +797,18 @@ Instead it compares the host clock with NTP servers:
 | The host clock differs by no more than the allowed deviation | 🟢 *Host clock is used* | Everything uses the host clock |
 | The host clock is wrong | 🟡 *Proximity's own time is used* | OpenVPN clients and servers run with the measured offset (through `libfaketime`), one-time codes are generated and checked with the corrected time |
 | NTP servers do not answer, but the host reports a synchronized clock (NTP daemon on the host) | 🟢 *Host clock is used* | As above |
-| NTP servers do not answer and the host clock is not synchronized | 🔴 *Time is not synchronized* | OpenVPN does not start; the check is repeated every 10 s |
+| NTP servers do not answer and the host clock is not synchronized | 🔴 *Time is not synchronized* | OpenVPN does not start; the check is repeated every 10 s; the message ends with the error of the first server (a name that does not resolve, a blocked port) |
+| *Check the time* is off | ⚪ *Time check is off* | No NTP requests; everything uses the host clock as it is and OpenVPN does not wait |
+
+When the host clock is set (an NTP daemon of the host steps it after boot, a user changes
+it), Proximity notices it within 2 s, moves its own offset by the step and checks again at
+once. Every change of the state goes to the system log (`time: …`).
 
 The state, the last result and **Check now** are shown at the top of the section.
 
 | Field | Meaning |
 |---|---|
+| Check the time | On by default. Off: no time check at all, see above; for a host whose clock is surely right when nothing else helps |
 | Synchronize automatically | On by default: NTP servers `time.cloudflare.com`, `time.google.com`, `pool.ntp.org`, allowed deviation 1 s, check every hour. Off: the fields below |
 | NTP servers | 1…10 host names or IP addresses, optionally with `:port` (default port 123) |
 | Allowed deviation, seconds | 1…600. A larger deviation of the host clock switches to Proximity's own time |
@@ -810,7 +816,8 @@ The state, the last result and **Check now** are shown at the top of the section
 | Wait for synchronization, seconds | Default 60, 5…600, also in automatic mode. Every OpenVPN client and server waits for synchronized time before it starts; when the time is still not synchronized after this wait, the connection fails (*failed*) and is started again with **Start** / **Restart** |
 
 UDP port 123 to the NTP servers must be open. When Proximity captures the host traffic, its
-own NTP requests bypass the capture.
+own NTP requests bypass the capture. The names of the NTP servers are asked from the DNS
+servers of the host directly (past the router and the capture), then through the router.
 
 **Event log** — how many lines the log of every outbound and inbound keeps, and when it is cleared:
 

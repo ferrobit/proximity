@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
@@ -120,7 +121,7 @@ func TestClock_Check(t *testing.T) {
 		mutex.Unlock()
 		status = clock.Check(context.Background())
 		require.Equal(t, StateCorrected, status.State)
-		require.Equal(t, "NTP servers are unreachable, the last offset -1m30s is kept",
+		require.Equal(t, "NTP servers are unreachable, the last offset -1m30s is kept: unreachable",
 			status.Message)
 		require.Equal(t, -90*time.Second, clock.Offset())
 	}
@@ -128,15 +129,15 @@ func TestClock_Check(t *testing.T) {
 		clock, _ := makeFakeClock(t, map[string]time.Duration{}, true)
 		status := clock.Check(context.Background())
 		require.Equal(t, StateHost, status.State)
-		require.Equal(t, "NTP servers are unreachable, host clock is synchronized", status.Message)
+		require.Equal(t, "NTP servers are unreachable, host clock is synchronized: unreachable", status.Message)
 	}
 	{
 		clock, _ := makeFakeClock(t, map[string]time.Duration{}, false)
 		status := clock.Check(context.Background())
 		require.Equal(t, StateUnsynchronized, status.State)
 		require.False(t, status.Synchronized())
-		require.Equal(t, "NTP servers are unreachable and host clock is not synchronized",
-			status.Message)
+		require.Equal(t, "NTP servers are unreachable and host clock is not synchronized: "+
+			"unreachable", status.Message)
 	}
 	{
 		clock, _ := makeFakeClock(t, map[string]time.Duration{"a": time.Second}, false)
@@ -175,7 +176,7 @@ func TestClock_Wait(t *testing.T) {
 	clock.Check(context.Background())
 	_, err = clock.Wait(context.Background())
 	require.EqualError(t, err, "time is not synchronized after 200ms: NTP servers are "+
-		"unreachable and host clock is not synchronized")
+		"unreachable and host clock is not synchronized: unreachable")
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	_, err = clock.Wait(ctx)
@@ -266,4 +267,92 @@ func TestReadOffset(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 1500*time.Millisecond, offset)
 	require.Equal(t, "1.5s", round(offset))
+}
+
+func TestClock_Step(t *testing.T) {
+	poll := stepPoll
+	stepPoll = 20 * time.Millisecond
+	t.Cleanup(func() {
+		stepPoll = poll
+	})
+	offsets := map[string]time.Duration{"a": 90 * time.Second}
+	clock, mutex := makeFakeClock(t, offsets, false)
+	shift := time.Duration(0)
+	clock.elapsedFunc = func() time.Duration {
+		mutex.Lock()
+		defer mutex.Unlock()
+		return Elapsed() + shift
+	}
+	lines := []string{}
+	clock.SetLog(func(format string, arguments ...any) {
+		mutex.Lock()
+		defer mutex.Unlock()
+		lines = append(lines, fmt.Sprintf(format, arguments...))
+	})
+	clock.Apply(Options{Servers: []string{"a"}, Tolerance: time.Second, Wait: time.Second,
+		Interval: time.Hour})
+	defer clock.Close()
+	status, err := clock.Wait(context.Background())
+	require.NoError(t, err)
+	require.Equal(t, StateCorrected, status.State)
+	// NOTE: The host clock jumps 60 s forward while the NTP servers are unreachable: the kept
+	// offset follows the step.
+	mutex.Lock()
+	delete(offsets, "a")
+	shift = -60 * time.Second
+	mutex.Unlock()
+	require.Eventually(t, func() bool {
+		return (clock.Offset() - 30*time.Second).Abs() <= 5*time.Millisecond
+	}, 5*time.Second, 10*time.Millisecond)
+	require.Eventually(t, func() bool {
+		return clock.Status().Message == "NTP servers are unreachable, the last offset 30s is kept: unreachable"
+	}, 5*time.Second, 10*time.Millisecond)
+	offset, err := ReadOffset(clock.Path())
+	require.NoError(t, err)
+	require.InDelta(t, 30*time.Second, offset, float64(5*time.Millisecond))
+	// NOTE: The NTP daemon of the host corrects the rest: the check right after the step sees
+	// an accurate host clock.
+	mutex.Lock()
+	offsets["a"] = 0
+	shift -= 30 * time.Second
+	mutex.Unlock()
+	require.Eventually(t, func() bool {
+		return clock.Status().State == StateHost
+	}, 5*time.Second, 10*time.Millisecond)
+	require.Zero(t, clock.Offset())
+	mutex.Lock()
+	defer mutex.Unlock()
+	require.Equal(t, []string{"host clock is 1m30s off 'a', Proximity uses its own time",
+		"host clock is set 1m0s forward, checking again, Proximity's offset is now 30s",
+		"host clock is set 30s forward, checking again, Proximity's offset is now 0s",
+		"host clock is accurate: 0s from 'a'"}, lines)
+}
+
+func TestClock_StepBack(t *testing.T) {
+	clock, _ := makeFakeClock(t, map[string]time.Duration{}, true)
+	clock.Check(context.Background())
+	clock.stepped(-2 * time.Second)
+	require.Equal(t, "host clock is set 2s back, checking again", clock.Status().Message)
+	require.Zero(t, clock.Offset())
+	require.Positive(t, Elapsed())
+}
+
+func TestClock_Disabled(t *testing.T) {
+	clock, _ := makeFakeClock(t, map[string]time.Duration{"a": time.Minute}, false)
+	clock.Apply(Options{Servers: []string{"a"}, Tolerance: time.Second, Wait: time.Second,
+		Interval: time.Hour, Disabled: true})
+	defer clock.Close()
+	status, err := clock.Wait(context.Background())
+	require.NoError(t, err)
+	require.Equal(t, StateDisabled, status.State)
+	require.Equal(t, "time check is turned off, host clock is used", status.Message)
+	require.Zero(t, clock.Offset())
+	require.Equal(t, StateDisabled, clock.Check(context.Background()).State)
+	clock.Apply(Options{Servers: []string{"a"}, Tolerance: time.Second, Wait: time.Second,
+		Interval: time.Hour})
+	require.Eventually(t, func() bool {
+		return clock.Status().State == StateCorrected
+	}, 5*time.Second, 10*time.Millisecond)
+	var empty *Clock
+	empty.SetLog(nil)
 }

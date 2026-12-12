@@ -464,6 +464,24 @@ Found by a review of the whole project (code, tests, build, security), not by a 
   - Passwords of inbound users and private keys are stored in `proximity.json` in clear text
     (known limitation of 1.2.0).
 
+## Time
+
+- [ ] **A running OpenVPN keeps its old offset**
+  - `FAKETIME` is set when openvpn starts; when the offset changes later (a step of the host
+    clock, a new check), a running client or server keeps the old one until its restart.
+    Restart OpenVPN services whose offset differs by more than the tolerance.
+- [x] **"Time is not synchronized" after a boot, only a container restart helps**
+  - Done 2026-12-12: the names of NTP servers were resolved only through the router or the
+    resolver of the system: with the host captured, fake-IP or DNS through an OpenVPN outbound
+    that waits for time itself. Now `link.DirectResolve` asks the DNS servers of the host
+    first with the capture mark. A step of the host clock (wall clock vs `CLOCK_BOOTTIME`,
+    every 2 s) moves a `corrected` offset and checks again at once. The message of a failed
+    check names the error of the first server; state changes go to the system log.
+    *Check the time* (`time_check_off`) turns the check off. Tests: `TestClock_Step`,
+    `TestClock_StepBack`, `TestClock_Disabled`, `TestDirectResolve`, `TestServer_Time`.
+    Coverage totals are not recounted (the two machine-dependent server tests, see Build):
+    the test count and the `internal/clock` row are set by hand; recount in a sandbox.
+
 ## OpenVPN
 
 All three tests use full auth: PKI (CA, server and client certificates

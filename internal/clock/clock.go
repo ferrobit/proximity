@@ -14,10 +14,13 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 type QueryFunc func(ctx context.Context, server string, mark int) (time.Duration, error)
 type KernelFunc func() (bool, error)
+type ElapsedFunc func() time.Duration
 
 type Options struct {
 	Servers   []string
@@ -25,6 +28,7 @@ type Options struct {
 	Wait      time.Duration
 	Interval  time.Duration
 	Mark      int
+	Disabled  bool
 }
 
 type Status struct {
@@ -40,17 +44,19 @@ type Status struct {
 }
 
 type Clock struct {
-	mutex      sync.Mutex
-	checking   sync.Mutex
-	path       string
-	options    Options
-	status     Status
-	offset     time.Duration
-	changed    chan struct{}
-	cancel     context.CancelFunc
-	done       chan struct{}
-	queryFunc  QueryFunc
-	kernelFunc KernelFunc
+	mutex       sync.Mutex
+	checking    sync.Mutex
+	path        string
+	options     Options
+	status      Status
+	offset      time.Duration
+	changed     chan struct{}
+	cancel      context.CancelFunc
+	done        chan struct{}
+	queryFunc   QueryFunc
+	kernelFunc  KernelFunc
+	elapsedFunc ElapsedFunc
+	logf        func(format string, arguments ...any)
 }
 
 type sample struct {
@@ -68,6 +74,7 @@ const (
 	StateHost           = "host"
 	StateCorrected      = "corrected"
 	StateUnsynchronized = "unsynchronized"
+	StateDisabled       = "disabled"
 )
 
 const ntpPort = "123"
@@ -81,14 +88,29 @@ const retryInterval = 10 * time.Second
 const kernelUnsynchronized = 0x40
 const kernelTimeError = 5
 
+var stepPoll = 2 * time.Second
+
+const stepLimit = 500 * time.Millisecond
+
 func New(path string) *Clock {
 	return NewWith(path, Query, KernelSynchronized)
 }
 
 func NewWith(path string, queryFunc QueryFunc, kernelFunc KernelFunc) *Clock {
 	return &Clock{path: path, changed: make(chan struct{}), queryFunc: queryFunc,
-		kernelFunc: kernelFunc, status: Status{State: StateChecking,
+		kernelFunc: kernelFunc, elapsedFunc: Elapsed, status: Status{State: StateChecking,
 			Message: "time is being checked"}}
+}
+
+// NOTE: CLOCK_BOOTTIME counts the time since boot including suspend and is never set: the
+// difference between it and the wall clock changes only when the wall clock is set (an NTP
+// daemon of the host steps it after boot, a user sets it), not when the machine sleeps.
+func Elapsed() time.Duration {
+	moment := unix.Timespec{}
+	if err := unix.ClockGettime(unix.CLOCK_BOOTTIME, &moment); err != nil {
+		return time.Duration(time.Now().UnixNano())
+	}
+	return time.Duration(moment.Nano())
 }
 
 func Query(ctx context.Context, server string, mark int) (time.Duration, error) {
@@ -188,7 +210,8 @@ func (clock *Clock) Apply(options Options) {
 	clock.mutex.Lock()
 	if clock.cancel != nil && slices.Equal(clock.options.Servers, options.Servers) &&
 		clock.options.Tolerance == options.Tolerance && clock.options.Wait == options.Wait &&
-		clock.options.Interval == options.Interval && clock.options.Mark == options.Mark {
+		clock.options.Interval == options.Interval && clock.options.Mark == options.Mark &&
+		clock.options.Disabled == options.Disabled {
 		clock.mutex.Unlock()
 		return
 	}
@@ -252,6 +275,15 @@ func (clock *Clock) Path() string {
 	return clock.path
 }
 
+func (clock *Clock) SetLog(logf func(format string, arguments ...any)) {
+	if clock == nil {
+		return
+	}
+	clock.mutex.Lock()
+	defer clock.mutex.Unlock()
+	clock.logf = logf
+}
+
 func (clock *Clock) Status() Status {
 	if clock == nil {
 		return Status{State: StateHost}
@@ -298,40 +330,93 @@ func (clock *Clock) WaitLimit() time.Duration {
 }
 
 func (status Status) Synchronized() bool {
-	return status.State == StateHost || status.State == StateCorrected
+	return status.State == StateHost || status.State == StateCorrected ||
+		status.State == StateDisabled
 }
 
+// NOTE: The offset is measured against the host clock, so it is wrong as soon as the host
+// clock is set: after boot an NTP daemon of the host steps a clock that Proximity has already
+// corrected, and Proximity's time is off by the step until the next check. The loop watches
+// the wall clock against CLOCK_BOOTTIME and checks again at once after a step.
 func (clock *Clock) loop(ctx context.Context, done chan struct{}) {
 	defer close(done)
+	poll := time.NewTicker(stepPoll)
+	defer poll.Stop()
+	wall, elapsed := clock.reading()
 	for {
 		clock.mutex.Lock()
 		options := clock.options
 		clock.mutex.Unlock()
 		clock.check(ctx, options)
+		if options.Disabled {
+			<-ctx.Done()
+			return
+		}
 		delay := options.Interval
 		if !clock.Status().Synchronized() {
 			delay = min(delay, retryInterval)
 		}
 		timer := time.NewTimer(delay)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return
-		case <-timer.C:
+	waiting:
+		for {
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return
+			case <-timer.C:
+				break waiting
+			case <-poll.C:
+				nowWall, nowElapsed := clock.reading()
+				step := nowWall.Sub(wall) - (nowElapsed - elapsed)
+				wall, elapsed = nowWall, nowElapsed
+				if step.Abs() >= stepLimit {
+					timer.Stop()
+					clock.stepped(step)
+					break waiting
+				}
+			}
 		}
+	}
+}
+
+func (clock *Clock) reading() (time.Time, time.Duration) {
+	return time.Now().Round(0), clock.elapsedFunc()
+}
+
+func (clock *Clock) stepped(step time.Duration) {
+	step = step.Round(time.Millisecond)
+	clock.mutex.Lock()
+	message := fmt.Sprintf("host clock is set %v %v, checking again", round(step.Abs()),
+		map[bool]string{true: "forward", false: "back"}[step > 0])
+	if clock.status.State == StateCorrected {
+		clock.offset -= step
+		clock.status.Applied = clock.offset.Milliseconds()
+		clock.status.Offset -= step.Milliseconds()
+		clock.save()
+		message += fmt.Sprintf(", Proximity's offset is now %v", round(clock.offset))
+	}
+	clock.status.Message = message
+	logf := clock.logf
+	clock.mutex.Unlock()
+	if logf != nil {
+		logf("%v", message)
 	}
 }
 
 func (clock *Clock) check(ctx context.Context, options Options) {
 	clock.checking.Lock()
 	defer clock.checking.Unlock()
+	if options.Disabled {
+		clock.publish(Status{State: StateDisabled, Checked: time.Now().Unix(),
+			Message: "time check is turned off, host clock is used"}, 0)
+		return
+	}
 	synchronized, err := clock.kernelFunc()
-	samples := clock.measure(ctx, options)
+	samples, failure := clock.measure(ctx, options)
 	if ctx.Err() != nil {
 		return
 	}
 	clock.mutex.Lock()
-	defer clock.mutex.Unlock()
 	status := Status{Synced: synchronized && err == nil, Checked: time.Now().Unix(),
 		Servers: len(options.Servers), Answered: len(samples)}
 	offset := time.Duration(0)
@@ -355,41 +440,65 @@ func (clock *Clock) check(ctx context.Context, options Options) {
 		}
 	} else if status.Synced {
 		status.State = StateHost
-		status.Message = "NTP servers are unreachable, host clock is synchronized"
+		status.Message = "NTP servers are unreachable, host clock is synchronized" + failure
 	} else if clock.status.State == StateCorrected {
 		status.State, offset = StateCorrected, clock.offset
 		status.Offset, status.Server = clock.status.Offset, clock.status.Server
-		status.Message = fmt.Sprintf("NTP servers are unreachable, the last offset %v is kept",
-			round(offset))
+		status.Message = fmt.Sprintf("NTP servers are unreachable, the last offset %v is kept%v",
+			round(offset), failure)
 	} else {
 		status.State = StateUnsynchronized
-		status.Message = "NTP servers are unreachable and host clock is not synchronized"
+		status.Message = "NTP servers are unreachable and host clock is not synchronized" + failure
 	}
+	clock.mutex.Unlock()
+	clock.publish(status, offset)
+}
+
+func (clock *Clock) publish(status Status, offset time.Duration) {
+	clock.mutex.Lock()
 	status.Applied = offset.Milliseconds()
+	previous, logf := clock.status, clock.logf
 	clock.status, clock.offset = status, offset
 	clock.save()
 	close(clock.changed)
 	clock.changed = make(chan struct{})
+	clock.mutex.Unlock()
+	if logf != nil && (previous.State != status.State || previous.Applied != status.Applied) {
+		logf("%v", status.Message)
+	}
 }
 
-func (clock *Clock) measure(ctx context.Context, options Options) []sample {
+// NOTE: The error of the first server in the list goes into the message when no server
+// answers: it tells a name that is not resolved from a blocked port.
+func (clock *Clock) measure(ctx context.Context, options Options) ([]sample, string) {
 	result, mutex, group := []sample{}, sync.Mutex{}, sync.WaitGroup{}
+	failures := make([]error, len(options.Servers))
 	for index, server := range options.Servers {
 		group.Add(1)
 		go func() {
 			defer group.Done()
 			queryCtx, cancel := context.WithTimeout(ctx, queryTimeout)
 			defer cancel()
-			if offset, err := clock.queryFunc(queryCtx, server, options.Mark); err == nil &&
-				offset.Abs() < time.Duration(math.MaxInt32)*time.Second {
-				mutex.Lock()
+			offset, err := clock.queryFunc(queryCtx, server, options.Mark)
+			if err == nil && offset.Abs() >= time.Duration(math.MaxInt32)*time.Second {
+				err = fmt.Errorf("NTP server '%v' gives an impossible offset", server)
+			}
+			mutex.Lock()
+			defer mutex.Unlock()
+			if err != nil {
+				failures[index] = err
+			} else {
 				result = append(result, sample{server, offset, index})
-				mutex.Unlock()
 			}
 		}()
 	}
 	group.Wait()
-	return result
+	for _, failure := range failures {
+		if failure != nil && len(result) == 0 {
+			return result, ": " + failure.Error()
+		}
+	}
+	return result, ""
 }
 
 func (clock *Clock) save() {

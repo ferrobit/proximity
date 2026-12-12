@@ -1427,7 +1427,8 @@ func TestServer_Persistence(t *testing.T) {
 		"unreachable_lifetime": 3601, "autostart": false, "log_lines": 444,
 		"verbose_log_lines": 4444, "clear_log_on_restart": false, "time_manual": true,
 		"time_servers": []string{"ntp.test"}, "time_tolerance": 3, "time_interval": 7200,
-		"time_wait": 30, "dns": map[string]any{"servers": []string{"9.9.9.9"}, "exit": "S"}} {
+		"time_wait": 30, "time_check_off": true,
+		"dns": map[string]any{"servers": []string{"9.9.9.9"}, "exit": "S"}} {
 		settings[name] = value
 	}
 	send(t, server, admin, http.MethodPut, "/api/settings", settings)
@@ -2156,6 +2157,9 @@ func TestServer_Time(t *testing.T) {
 	code, body, _ = call(t, server, admin, http.MethodGet, "/api/time", nil)
 	require.Equal(t, http.StatusOK, code)
 	require.Equal(t, "host clock is accurate: 250ms from 'time.google.com'", body["message"])
+	require.True(t, slices.ContainsFunc(server.journal.snapshot(), func(line string) bool {
+		return strings.HasSuffix(line, " time: host clock is accurate: 250ms from 'time.google.com'")
+	}))
 	{
 		settings := config.Default().Settings
 		options := server.clockOptions(settings)
@@ -2170,6 +2174,9 @@ func TestServer_Time(t *testing.T) {
 		require.Equal(t, []string{"ntp.test"}, options.Servers)
 		require.Equal(t, 5*time.Second, options.Wait)
 		require.Equal(t, link.CaptureMark, options.Mark)
+		require.False(t, options.Disabled)
+		settings.TimeCheckOff = true
+		require.True(t, server.clockOptions(settings).Disabled)
 	}
 	{
 		inbound := config.Inbound{Type: config.TypeOpenVPN, Enabled: true, Anonymous: true}
