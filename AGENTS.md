@@ -14,8 +14,8 @@ Terse on purpose. One line per trap. Add a line when something new fails.
   2026-12-05, Docker cannot run there (no capabilities, no socket), so no `make screenshot`
   and no stands; the host resolver answers every name with fake-IP. Folder tools still
   cannot `rm`, `mv`, `chmod`. `Makefile` is protected: edit `makefile.mk`.
-- `make coverage-docs` there fails two server tests (TODO, "Build"): count in the sandbox
-  (`go test -coverprofile`, `bash scripts/coverage.sh <report>`) and write the documents back.
+- `make coverage-docs` needs rsync; without it: `go test -coverprofile=<f> ./... > <r>`,
+  `go tool cover -func=<f> | tail -1 >> <r>`, `bash scripts/coverage.sh <r>` (all tests pass there).
 - Computer off: keep working in the copy, deliver an archive, write when it is back.
 - After writing a file just copied to outputs the old version may arrive: `sync`, wait,
   write, stage back, `cmp`.

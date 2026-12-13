@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"maps"
 	"mime"
+	"net"
 	"net/http"
 	"net/netip"
 	"os"
@@ -48,6 +49,9 @@ type Options struct {
 }
 
 type Server struct {
+	// NOTE: The resolver of the system for Tools; tests replace it, a host captured by
+	// Proximity answers every name with fake-IP.
+	lookupSystem func(ctx context.Context, host string) ([]string, error)
 	options   Options
 	store     *config.Store
 	manager   *link.Manager
@@ -167,7 +171,8 @@ func internalNew(options Options) (*Server, error) {
 		started: time.Now(), warnings: []string{}, mux: http.NewServeMux(),
 		traced: map[string]tracedConnection{}, clock: options.Clock,
 		probe: probeState{waiters: map[int]chan string{}}, dnsHosts: map[string][]string{},
-		guard: makeLoginGuard(time.Now), tls: certificate, journal: journal}
+		guard: makeLoginGuard(time.Now), tls: certificate, journal: journal,
+		lookupSystem: net.DefaultResolver.LookupHost}
 	if server.probe.port, server.probe.secret, err = makeProbe(); err != nil {
 		return nil, err
 	}

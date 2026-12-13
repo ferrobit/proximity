@@ -1183,6 +1183,26 @@ func TestServer_LoginLimit(t *testing.T) {
 func TestServer_Outbounds(t *testing.T) {
 	server := makeServer(t)
 	admin := login(t, server, "admin", "secret123")
+	// NOTE: The HOST outbound is up when its probe target accepts a TCP connection: a local
+	// listener instead of 1.1.1.1:443, which a machine without Internet cannot reach.
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_ = listener.Close()
+	})
+	go func() {
+		for {
+			connection, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			_ = connection.Close()
+		}
+	}()
+	require.NoError(t, server.store.Update(func(config *config.Config) error {
+		config.Settings.ProbeTarget = listener.Addr().String()
+		return nil
+	}))
 	for _, outbound := range []config.Outbound{
 		{Type: config.TypeHost, Enabled: true, Autostart: true, Statistics: true},
 		{Type: config.TypeSocks5, Enabled: true, Autostart: true, Socks5: &config.Socks5Options{

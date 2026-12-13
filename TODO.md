@@ -479,8 +479,6 @@ Found by a review of the whole project (code, tests, build, security), not by a 
     check names the error of the first server; state changes go to the system log.
     *Check the time* (`time_check_off`) turns the check off. Tests: `TestClock_Step`,
     `TestClock_StepBack`, `TestClock_Disabled`, `TestDirectResolve`, `TestServer_Time`.
-    Coverage totals are not recounted (the two machine-dependent server tests, see Build):
-    the test count and the `internal/clock` row are set by hand; recount in a sandbox.
 
 ## Run script
 
@@ -939,7 +937,10 @@ document `proximity-openvpn-test-report.md`.
     `makefile.mk` leaves `/docs` out of the build copy: `ENOENT`, 28 of 30 pass. `npm test` in
     `web/` of the working tree passes (30). Copy `docs/images/logo-*.svg` into the build copy
     or keep the two pictures next to the test.
-- [ ] **Two server tests depend on the machine**
+- [x] **Two server tests depend on the machine**
+  - Done 2026-12-13: `TestServer_Outbounds` gives the HOST outbound a local listener as
+    probe target; `TestServer_Inspect` replaces the system resolver (`Server.lookupSystem`,
+    used by Tools). Both pass on the captured machine; coverage recounted (94.0%).
   - Found 2026-12-05 on a machine captured by Proximity and without a route to `1.1.1.1`:
     `TestServer_Outbounds` expects `outbounds_up` 1 and gets 0, `TestServer_Inspect` expects
     the resolver `system` to fail on `good.test` and gets fake-IP `198.18.0.37`. Both pass in

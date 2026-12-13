@@ -314,6 +314,10 @@ func TestServer_Trial(t *testing.T) {
 
 func TestServer_Inspect(t *testing.T) {
 	server := makeServer(t)
+	// NOTE: The real resolver of a host captured by Proximity answers with fake-IP.
+	server.lookupSystem = func(_ context.Context, host string) ([]string, error) {
+		return nil, fmt.Errorf("lookup %v: no such host", host)
+	}
 	admin := login(t, server, "admin", "secret123")
 	code, body, _ := call(t, server, admin, http.MethodPost, "/api/outbounds", config.Outbound{
 		Type: config.TypeSocks5, Enabled: true, Socks5: &config.Socks5Options{Server: "127.0.0.1",

@@ -627,7 +627,7 @@ func (server *Server) resolveVia(ctx context.Context, text string, host string) 
 	var addresses []string
 	var err error
 	if serverText == systemResolver {
-		addresses, err = net.DefaultResolver.LookupHost(ctx, host)
+		addresses, err = server.lookupSystem(ctx, host)
 	} else if parsed, problem := config.ParseDNSServer(serverText); problem != nil {
 		err = problem
 	} else if transport, problem := server.probeTransport(cmp.Or(exit,
