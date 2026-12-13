@@ -1,5 +1,6 @@
 import { aliveMember, inboundLabels, rate, stateLabels, typeLabels } from '../format'
 import { stateTone } from '../states'
+import { describeSites } from '../sites'
 
 export const nodeHeight = 62
 export const columnTitles = ['Sources', 'Router', 'Routes', 'Fallbacks', 'Outbounds', 'Internet']
@@ -26,6 +27,8 @@ function remote(outbound) {
     return `${outbound.socks5.server}:${outbound.socks5.port}`
   } else if (outbound.type === 'http') {
     return `${outbound.http.server}:${outbound.http.port}`
+  } else if (outbound.type === 'static') {
+    return `Static: ${describeSites(outbound.static && outbound.static.sites)}`
   } else if (outbound.type === 'openvpn' && outbound.openvpn && outbound.openvpn.config) {
     const found = outbound.openvpn.config.match(/^\s*remote\s+(\S+)(?:\s+(\d+))?/m)
     if (found) return `${found[1]}${found[2] ? `:${found[2]}` : ''}`

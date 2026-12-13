@@ -1,5 +1,36 @@
 # TODO
 
+## Static sites
+
+- [ ] **Stand `static`: Static Sites in the Docker image**
+  - Checked on 2026-12-13 only outside a container (real mihomo 1.19.34, proxy port). Not
+    checked: the image, transparent capture (fake-IP → route → static outbound), the
+    connection map, a backup of a few MB through the UI. A stand in `scripts/stands/static/`
+    with curl through the proxy port and through capture, HTTP and HTTPS with the CA.
+- [ ] **Retake `outbound-add-menu.png`, add `outbound-static.png`**
+  - The menu has six types now; the user guide section *Static Sites* has no picture yet.
+- [ ] **DNS exit pointing to a Static Sites outbound**
+  - Accepted by the validation, but the local web server cannot answer DNS: hide it from the
+    exit lists (`exitOptions`) and refuse it in `checkExit`.
+- [x] **Static Sites outbound: Proximity serves files by host**
+  - Done 2026-12-13: new outbound type `static` (UI *Static Sites*): sites of hosts
+    (`a.test`, `*.a.test`, `*`) with files (path, `*` for any other path, content type,
+    status). mihomo gets an `http` proxy to the local web server of `internal/sites`
+    (`127.0.0.1:<random>`, user `static<slot>`), which answers `CONNECT`, then serves the
+    tunnel by `Host`/SNI: plain HTTP or TLS with certificates of an own CA (`static/ca.pem`,
+    download on the tab or `GET /api/static/ca`). Bodies are kept by SHA-256 in
+    `static/files/` (`POST /api/static/files`, up to 64 MB), the backup carries them
+    (`files`), unused ones are removed after an hour. The dialog: hosts, files table, text
+    editor, upload of files and of a folder (relative paths) into the folder of *Upload to*
+    (`/assets/img/`). Docs: user guide *Static Sites*,
+    API, concepts, architecture. Tests: `TestServer_Serves`, `TestServer_Refuses`,
+    `TestServer_Store`, `TestAuthority_Kept`, `TestFindSite_Order`, `TestServer_Closed`,
+    `TestAddOutbound_Static*`, `TestGenerate_Static`, `TestServer_Static`,
+    `TestManager_Names` (driver), `web/src/sites.test.js`.
+  - Original task (voice): a local HTTP server: a program resolves a host, the route sends
+    it to Proximity, and every host gets its own static content; its config goes into
+    mihomo so routing sends the traffic there; files cannot be a host folder (container).
+
 ## Fallbacks
 
 - [x] **Built-in targets in a fallback**

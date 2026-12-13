@@ -131,6 +131,7 @@ type Outbound struct {
 	HTTP             *HTTPOptions      `json:"http,omitempty"`
 	OpenVPN          *OpenVPNOptions   `json:"openvpn,omitempty"`
 	AmneziaWG        *AmneziaWGOptions `json:"amneziawg,omitempty"`
+	Static           *StaticOptions    `json:"static,omitempty"`
 	Monitoring       *Monitoring       `json:"monitoring,omitempty"`
 	Recovery         *Recovery         `json:"recovery,omitempty"`
 	DNS              DNSOptions        `json:"dns"`
@@ -180,6 +181,7 @@ const (
 	TypeHTTP      = "http"
 	TypeOpenVPN   = "openvpn"
 	TypeAmneziaWG = "amneziawg"
+	TypeStatic    = "static"
 )
 
 const (
@@ -238,7 +240,7 @@ const defaultTimeWait = 60
 const maxTimeServers = 10
 
 var typeLabels = map[string]string{TypeHost: "HOST", TypeSocks5: "SOCKS5", TypeHTTP: "HTTP",
-	TypeOpenVPN: "OpenVPN", TypeAmneziaWG: "AmneziaWG"}
+	TypeOpenVPN: "OpenVPN", TypeAmneziaWG: "AmneziaWG", TypeStatic: "Static"}
 var reservedTargets = []string{TargetDirect, TargetReject, "REJECT-DROP", "PASS", "COMPATIBLE",
 	"GLOBAL"}
 var logLevels = []string{"silent", "error", "warning", "info", "debug"}
@@ -476,6 +478,14 @@ func (outbound *Outbound) normalize() {
 	} else if outbound.AmneziaWG == nil {
 		outbound.AmneziaWG = &AmneziaWGOptions{}
 	}
+	if outbound.Type != TypeStatic {
+		outbound.Static = nil
+	} else if outbound.Static == nil {
+		outbound.Static = &StaticOptions{}
+	}
+	if outbound.Static != nil {
+		outbound.Static.normalize()
+	}
 	if !outbound.IsTunnel() {
 		outbound.Monitoring = nil
 	} else if outbound.Monitoring == nil {
@@ -539,6 +549,8 @@ func (outbound *Outbound) validate() error {
 			return fmt.Errorf("failed to check AmneziaWG configuration: %w", err)
 		}
 		return outbound.Monitoring.validate()
+	case TypeStatic:
+		return outbound.Static.validate()
 	default:
 		return fmt.Errorf("unexpected outbound type '%v'", outbound.Type)
 	}

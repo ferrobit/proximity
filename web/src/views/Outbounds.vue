@@ -81,19 +81,20 @@ import { message } from 'ant-design-vue'
 import {
   BarChartOutlined, BugOutlined, CloudServerOutlined, DeleteOutlined, DownOutlined, EditOutlined, ExportOutlined,
   FileTextOutlined, GlobalOutlined, HolderOutlined, LockOutlined, PauseCircleOutlined, PlayCircleOutlined,
-  PlusOutlined, ReloadOutlined, SafetyCertificateOutlined, SendOutlined, SyncOutlined
+  PlusOutlined, ReloadOutlined, SafetyCertificateOutlined, SendOutlined, SyncOutlined, ContainerOutlined
 } from '@ant-design/icons-vue'
 import { api, canEdit, id } from '../api'
 import { useRowDrag } from '../rowDrag'
 import { activeStates, typeColors, typeLabels } from '../format'
 import { linkTone, rowTone } from '../states'
 import { describeResolvers } from '../dns'
+import { describeSites } from '../sites'
 import StateTag from '../components/StateTag.vue'
 import TrafficCell from '../components/TrafficCell.vue'
 import LogView from '../components/LogView.vue'
 import OutboundDialog from './OutboundDialog.vue'
 
-const typeIcons = { host: GlobalOutlined, socks5: SendOutlined, http: CloudServerOutlined, openvpn: LockOutlined, amneziawg: SafetyCertificateOutlined }
+const typeIcons = { host: GlobalOutlined, socks5: SendOutlined, http: CloudServerOutlined, openvpn: LockOutlined, amneziawg: SafetyCertificateOutlined, static: ContainerOutlined }
 const columns = [
   { title: '', key: 'order', width: 44 },
   { title: 'Enabled', key: 'enabled', width: 80 },
@@ -133,6 +134,8 @@ function summary(record) {
     return `${record.socks5.server}:${record.socks5.port}`
   } else if (record.type === 'http') {
     return `${record.http.server}:${record.http.port}${record.http.single ? '' : ' (per protocol)'}`
+  } else if (record.type === 'static') {
+    return describeSites(record.static && record.static.sites)
   }
   return record.status.gateway ? `gateway ${record.status.gateway}` : record.status.device || ''
 }

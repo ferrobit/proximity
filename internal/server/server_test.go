@@ -60,6 +60,7 @@ func makeServer(t *testing.T) *Server {
 		Tools: link.Tools{IP: tool}, Clock: timeClock, Logf: t.Logf})
 	require.NoError(t, err)
 	t.Cleanup(server.manager.Close)
+	t.Cleanup(server.sites.Close)
 	t.Cleanup(timeClock.Close)
 	require.FileExists(t, filepath.Join(directory, "config", "mihomo", "geosite.dat"))
 	return server
@@ -2348,4 +2349,100 @@ func TestStatic_Gzip(t *testing.T) {
 		require.Empty(t, recorder.Header().Get("Content-Encoding"))
 		require.Contains(t, recorder.Body.String(), "<div id=\"app\">")
 	}
+}
+
+func upload(t *testing.T, server *Server, cookie *http.Cookie, body string) (int, map[string]any) {
+	request := httptest.NewRequest(http.MethodPost, "/api/static/files", strings.NewReader(body))
+	request.Header.Set("X-Requested-With", "test")
+	request.AddCookie(cookie)
+	recorder := httptest.NewRecorder()
+	server.mux.ServeHTTP(recorder, request)
+	result := map[string]any{}
+	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &result))
+	return recorder.Code, result
+}
+
+func fetchRaw(server *Server, cookie *http.Cookie, path string) *httptest.ResponseRecorder {
+	request := httptest.NewRequest(http.MethodGet, path, nil)
+	if cookie != nil {
+		request.AddCookie(cookie)
+	}
+	recorder := httptest.NewRecorder()
+	server.mux.ServeHTTP(recorder, request)
+	return recorder
+}
+
+func TestServer_Static(t *testing.T) {
+	server := makeServer(t)
+	admin := login(t, server, "admin", "secret123")
+	code, stored := upload(t, server, admin, "<h1>stub</h1>")
+	require.Equal(t, http.StatusOK, code)
+	hash := stored["hash"].(string)
+	require.Equal(t, 13.0, stored["size"])
+	site := func(hash string, size int64) *config.StaticOptions {
+		return &config.StaticOptions{Sites: []config.StaticSite{{Hosts: []string{"stub.test"},
+			Files: []config.StaticFile{{Path: "/", Hash: hash, Size: size}}}}}
+	}
+	code, body, _ := call(t, server, admin, http.MethodPost, "/api/outbounds", config.Outbound{
+		Type: config.TypeStatic, Enabled: true, Static: site(strings.Repeat("e", 64), 1)})
+	require.Equal(t, http.StatusBadRequest, code)
+	require.Equal(t, "body of '/' does not exist: upload the file again", body["error"])
+	code, body, _ = call(t, server, admin, http.MethodPost, "/api/outbounds", config.Outbound{
+		Type: config.TypeStatic, Enabled: true, Static: site("../bad", 1)})
+	require.Equal(t, http.StatusBadRequest, code)
+	require.Equal(t, "invalid content hash of '/'", body["error"])
+	code, body, _ = call(t, server, admin, http.MethodPost, "/api/outbounds", config.Outbound{
+		Type: config.TypeStatic, Enabled: true, Static: site(hash, 99)})
+	require.Equal(t, http.StatusOK, code, body)
+	snapshot := server.store.Snapshot()
+	require.Equal(t, int64(13), snapshot.Outbounds[0].Static.Sites[0].Files[0].Size,
+		"the size comes from the store")
+	code, body, _ = call(t, server, admin, http.MethodPut, "/api/outbounds/Static%201",
+		config.Outbound{ID: "Static 1", Type: config.TypeStatic, Enabled: true,
+			Static: site(strings.Repeat("e", 64), 1)})
+	require.Equal(t, http.StatusBadRequest, code)
+	recorder := fetchRaw(server, admin, "/api/static/files/"+hash)
+	require.Equal(t, http.StatusOK, recorder.Code)
+	require.Equal(t, "<h1>stub</h1>", recorder.Body.String())
+	recorder = fetchRaw(server, admin, "/api/static/files/"+strings.Repeat("e", 64))
+	require.Equal(t, http.StatusNotFound, recorder.Code)
+	recorder = fetchRaw(server, admin, "/api/static/files/bad")
+	require.Equal(t, http.StatusBadRequest, recorder.Code)
+	recorder = fetchRaw(server, admin, "/api/static/ca")
+	require.Equal(t, http.StatusOK, recorder.Code)
+	require.Contains(t, recorder.Body.String(), "BEGIN CERTIFICATE")
+	require.Equal(t, http.StatusUnauthorized, fetchRaw(server, nil, "/api/static/ca").Code)
+	code, exported, _ := call(t, server, admin, http.MethodGet, "/api/backup", nil)
+	require.Equal(t, http.StatusOK, code)
+	require.Equal(t, map[string]any{hash: "PGgxPnN0dWI8L2gxPg=="}, exported["files"])
+	{
+		other := makeServer(t)
+		admin := login(t, other, "admin", "secret123")
+		damaged := maps.Clone(exported)
+		damaged["files"] = map[string]any{hash: "AAAA"}
+		code, body, _ := call(t, other, admin, http.MethodPost, "/api/backup", damaged)
+		require.Equal(t, http.StatusBadRequest, code)
+		require.Equal(t, "file '"+hash+"' of static sites is damaged", body["error"])
+		damaged["files"] = map[string]any{hash: "***"}
+		code, body, _ = call(t, other, admin, http.MethodPost, "/api/backup", damaged)
+		require.Equal(t, http.StatusBadRequest, code)
+		require.Contains(t, body["error"], "failed to decode file")
+		code, body, _ = call(t, other, admin, http.MethodPost, "/api/backup", exported)
+		require.Equal(t, http.StatusOK, code, body)
+		data, err := other.sites.Read(hash)
+		require.NoError(t, err)
+		require.Equal(t, "<h1>stub</h1>", string(data))
+		require.NoError(t, os.Remove(filepath.Join(other.sites.Folder(), "files", hash)))
+		code, exported, _ = call(t, other, admin, http.MethodGet, "/api/backup", nil)
+		require.Equal(t, http.StatusOK, code)
+		require.NotContains(t, exported, "files", "a missing body is left out")
+	}
+	code, _, _ = call(t, server, admin, http.MethodPost, "/api/users", userRequest{Name: "viewer",
+		Role: config.RoleUser, Password: "viewer123", Confirm: "viewer123"})
+	require.Equal(t, http.StatusOK, code)
+	viewer := login(t, server, "viewer", "viewer123")
+	code, _ = upload(t, server, viewer, "x")
+	require.Equal(t, http.StatusForbidden, code)
+	require.Equal(t, http.StatusForbidden, fetchRaw(server, viewer, "/api/static/files/"+hash).Code)
+	require.Equal(t, http.StatusOK, fetchRaw(server, viewer, "/api/static/ca").Code)
 }

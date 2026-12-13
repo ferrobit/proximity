@@ -173,7 +173,7 @@ A stopped or failed outbound keeps its state after a container restart: it is no
 again until **Start** or **Restart** is pressed (or its settings change, for a failed one).
 The log is kept too, so the reason of the last failure stays visible.
 
-**Add outbound** opens a menu with the five types:
+**Add outbound** opens a menu with the six types:
 
 ![Add outbound menu](images/outbound-add-menu.png)
 
@@ -279,6 +279,47 @@ the server appear in Routes as **Routes of OpenVPN N**.
   the button: it is replaced with a normal configuration.
 - **Use DNS servers from configuration** (on for a new outbound) — use the `DNS =` servers
   for the domains routed to this outbound.
+
+### Static Sites
+
+Proximity answers the traffic of this outbound itself, as a web server: a program asks
+`http://stub.example/` or `https://stub.example/`, the route sends the connection here, and
+the page comes from the files of the site whose host matches. Use it for stubs of internal
+services, a local mirror of a few pages, a fixed JSON answer for a test, a page instead of
+a blocked site.
+
+1. Add a **Static Sites** outbound and press **Add site**.
+2. **Hosts**: `example.com`, `*.example.com` (its subdomains) or `*` (any host). A pasted
+   URL is cut to its host. The exact host wins, then the nearest `*.` name, then `*`; a host
+   that no site has gets 404 *No site for host*.
+3. Files of the site:
+   - **New text file** — path, content type (empty: by the extension), status (200 by
+     default; 404, 503 and others for stubs) and the text;
+   - **Upload to** — the folder of the site where uploads go, for example `/assets/img/`;
+     empty: the root. It is not saved, only the paths of the files are;
+   - **Upload files** — the picked files land in that folder (`/assets/img/logo.png`);
+   - **Upload folder** — every file keeps its place inside the picked folder, under the
+     *Upload to* folder (`site/js/app.js` → `/js/app.js`, or `/static/js/app.js` with
+     `/static`); the name of the picked folder itself is dropped;
+   - ✏️ edits a text file, ⬇ downloads a file, 🗑️ removes it; a path or a status is
+     changed right in the table.
+4. Add a route with these domains and this outbound as the target (**Routes**).
+
+Paths: `/` is the main page; a folder answers with its `index.html` with or without the
+trailing slash (`/docs` and `/docs/` → `/docs/index.html`); `*` answers every path that the
+site has no file for (a single-page application, or one stub for a whole API). Everything
+else gets 404. A file is up to 64 MB.
+
+HTTPS works on any port (`443`, `8443`, …): the certificate of a host is issued on the fly by
+the **Proximity CA**. Download it with **CA certificate** on the tab and add it to the trusted
+certificates of the client once (the system store, a browser, `curl --cacert`); the CA stays
+the same for every site and every new host.
+
+The files are not in `proximity.json`: they are kept in `static/files/` of the settings
+folder, named by their SHA-256, and the backup carries them. A file that no outbound uses
+any more is removed an hour after it was uploaded or last used. The outbound is `good` while
+the local web server accepts connections; the DNS tab is not shown: the names of these
+routes do not need to be resolved.
 
 ### DNS
 
@@ -741,7 +782,8 @@ The router state is saved to `router.json` in the settings folder.
 
 Administrator and Operator. *Export configuration* downloads one JSON file with outbounds
 and inbounds (including passwords, VPN keys and certificates), fallbacks, routes and
-settings; *Import configuration* replaces them after confirmation. A file written by a
+settings; *Import configuration* replaces them after confirmation. The files of
+[static sites](#static-sites) are inside the same file. A file written by a
 version without inbounds keeps the current inbounds. User accounts are not included; an
 Operator's import keeps the current settings.
 

@@ -117,6 +117,19 @@ Outbound object (fields depend on `type`):
 | `http` | `http: {server, port, single, https_server, https_port, ftp_server, ftp_port, username, password, tls, skip_cert_verify}` |
 | `openvpn` | `openvpn: {config, username, password, otp_key, otp_mode: "challenge" \| "append", key_password, use_dns, use_routes}` |
 | `amneziawg` | `amneziawg: {config, use_dns, use_routes}` |
+| `static` | `static: {sites: [{hosts: [...], files: [{path, type, status, hash, size}]}]}` |
+
+A static site has hosts (`example.com`, `*.example.com`, `*`; a URL or a port is cut off)
+and files: `path` (`/…` or `*` for every other path), `type` (empty: by the extension),
+`status` (100…599, default 200), `hash` (SHA-256 of the body, as `POST /api/static/files`
+returns it) and `size` (taken from the store). A body that the store does not have is an
+error: upload it first.
+
+| Method and path | Level | Description |
+|---|---|---|
+| `POST /api/static/files` | 2 | Store a file body: the request body as it is (any `Content-Type`, up to 64 MB) → `{hash, size}` |
+| `GET /api/static/files/{hash}` | 2 | The stored body (`application/octet-stream`) |
+| `GET /api/static/ca` | 1 | The CA certificate of HTTPS of the static sites (PEM, `proximity-static-ca.crt`) |
 
 Tunnels also take `monitoring: {enabled, interval, timeout, retries, target}`. `use_dns`
 is `true` when omitted, as in the dialog; an explicit `false` is kept.
@@ -237,8 +250,8 @@ accepts a name, an address, `host:port` or a URL; `port` overrides it (default 4
 | `GET /api/report` | 2 | The diagnostic report as a ZIP file (`Content-Type: application/zip`, `Content-Disposition: attachment; filename="proximity-report-<date>-<time>.zip"`): `summary.txt`, `status.json`, `checks.txt`, `config.json` and `router.json` with secrets replaced by `<redacted>`, `network.txt`, `host-files.txt`, `storage.txt`, `logs/system.log`, `logs/outbound-<id>.log`, `logs/inbound-<id>.log` |
 | `GET /api/problems` | 1 | Problems found in the settings file at start: `{time, backup, items: [{kind, id, reason, kept}]}`. `kind` is `file`, `settings`, `user`, `outbound`, `fallback`, `route` or `inbound`; `kept: false` — the element was dropped, `kept: true` — a route or an inbound that stays but points to a dropped element; `backup` is the name of the copy of the damaged file in the settings folder. Empty `items` — no problems |
 | `DELETE /api/problems` | 3 | Dismiss the report (the copy of the file stays) |
-| `GET /api/backup` | 2 | Export the configuration (without users) |
-| `POST /api/backup` | 2 | Import; an Operator's import keeps the current settings |
+| `GET /api/backup` | 2 | Export the configuration (without users); `files` holds the bodies of the static sites (`{hash: base64}`) |
+| `POST /api/backup` | 2 | Import (up to 512 MB); an Operator's import keeps the current settings; a body of `files` whose hash does not match is an error |
 | `DELETE /api/configuration` | 3 | Clear the configuration: everything except users and the session secret returns to the defaults; traffic counters, unreachable routes, route hits and chart samples are reset, the problem report is removed → `{ok: true}` |
 
 Settings object:

@@ -598,6 +598,10 @@ func (outbound Outbound) Clone() Outbound {
 		options := *outbound.AmneziaWG
 		outbound.AmneziaWG = &options
 	}
+	if outbound.Static != nil {
+		options := outbound.Static.clone()
+		outbound.Static = &options
+	}
 	if outbound.Monitoring != nil {
 		monitoring := *outbound.Monitoring
 		outbound.Monitoring = &monitoring

@@ -48,6 +48,7 @@ type Options struct {
 	Changed     func()
 	Clock       *clock.Clock
 	Resolve     ResolveFunc
+	Static      string
 }
 
 type Manager struct {

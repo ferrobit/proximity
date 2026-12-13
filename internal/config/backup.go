@@ -6,14 +6,15 @@ import (
 )
 
 type Backup struct {
-	Format    string     `json:"format"`
-	Version   int        `json:"version"`
-	Created   string     `json:"created"`
-	Settings  Settings   `json:"settings"`
-	Outbounds []Outbound `json:"outbounds"`
-	Fallbacks []Fallback `json:"fallbacks"`
-	Routes    []Route    `json:"routes"`
-	Inbounds  []Inbound  `json:"inbounds"`
+	Format    string            `json:"format"`
+	Version   int               `json:"version"`
+	Created   string            `json:"created"`
+	Settings  Settings          `json:"settings"`
+	Outbounds []Outbound        `json:"outbounds"`
+	Fallbacks []Fallback        `json:"fallbacks"`
+	Routes    []Route           `json:"routes"`
+	Inbounds  []Inbound         `json:"inbounds"`
+	Files     map[string]string `json:"files,omitempty"`
 	Legacy
 }
 

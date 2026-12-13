@@ -64,6 +64,8 @@ Terse on purpose. One line per trap. Add a line when something new fails.
   its monitoring pings `route_vpn_gateway`/`ifconfig_remote`, both empty with `topology
   subnet` and no pushed routes → the check always passes (stand `recovery`).
 - Proxy outbound check is a TCP connect only: a frozen proxy (kernel still accepts) stays `up`.
+- mihomo `http` outbound sends `CONNECT host:port` for every port, plain HTTP too: the static
+  sites server (`internal/sites`) peeks one byte after `200` (`0x16` = TLS) and serves by `Host`.
 - Foreign `tls-crypt` key: the server drops silently; the outbound fails after 60 s with
   `connection timed out`, like a dead server.
 - New outbound → `POST …/stop` says *does not exist*: retry for a few seconds.
@@ -119,6 +121,8 @@ Terse on purpose. One line per trap. Add a line when something new fails.
 - Stand names outside the stand go to the host resolver: a host captured by Proximity answers
   every name with fake-IP `198.18.x.x`. Unknown-name checks: `--dns <stand address>`.
 - `docker logs` writes to stderr too: `docker()` in `scripts/stands/lib.mjs`.
+- Local run of the binary from the scratchpad: `-run` must be a short path (unix socket of mihomo
+  > 108 chars: *bind: invalid argument*); `pkill -f <pattern>` kills the shell that runs it.
 - `docker restart` changes a `127.0.0.1::8899` port: `docker port` again / `signIn`;
   browser tests: fixed port.
 - puppeteer: root → `--no-sandbox`, `--no-proxy-server`; sign in by `fetch('/api/login')`;

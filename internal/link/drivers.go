@@ -77,6 +77,9 @@ func makeDriver(runner *runner) driver {
 	case config.TypeHTTP:
 		return &proxyDriver{runner: runner, bypass: runner.bypass,
 			target: net.JoinHostPort(outbound.HTTP.Server, strconv.Itoa(outbound.HTTP.Port))}
+	case config.TypeStatic:
+		return &proxyDriver{runner: runner, bypass: runner.bypass,
+			target: runner.manager.options.Static}
 	case config.TypeOpenVPN:
 		return makeOpenVPNDriver(runner)
 	default:

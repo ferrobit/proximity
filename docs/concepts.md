@@ -48,6 +48,7 @@ How each outbound type is connected to mihomo:
 | HTTP Proxy | proxy `http` (CONNECT tunnel); separate HTTPS/FTP servers become extra proxies selected by port 443/21 |
 | OpenVPN | `openvpn` process on interface `proximity_o<N>` + `direct` with `routing-mark` |
 | AmneziaWG | `amneziawg-go` on interface `proximity_a<N>` + `direct` with `routing-mark` |
+| Static Sites | proxy `http` to the local web server of Proximity on `127.0.0.1` (user `static<N>`): it answers every host with the files of its site, HTTPS with certificates of an own CA |
 
 - Each tunnel has its own routing table (`51000 + N`), a rule by mark and a rule by the
   tunnel address. The main routing table is never changed.
@@ -120,6 +121,7 @@ deletes everything except the user accounts and returns the settings to the defa
 | `logs/` | logs of outbounds and inbounds, kept across restarts (written once a second) |
 | `proximity.env` | variables of the first `scripts/proximity.sh up` (network mode, bind addresses, iptables tool, time zone), reused by later runs |
 | `mihomo/config.yaml` | generated mihomo configuration (JSON, which is valid YAML) |
+| `static/` | files of the [static sites](user-guide.md#static-sites) (`files/<sha256>`) and their CA (`ca.pem`, `ca-key.pem`) |
 
 When each file is written: [Architecture → Storage](architecture.md#storage).
 

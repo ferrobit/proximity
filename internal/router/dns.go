@@ -77,7 +77,7 @@ func Resolvers(snapshot config.Config, links map[string]link.Status) map[string]
 	state := &buildState{config: snapshot, links: links, variants: map[string][]rules.Variant{},
 		active: map[string]bool{config.TargetDirect: true, config.TargetReject: true},
 		cache:  map[string][]dnsUpstream{}}
-	state.buildProxies()
+	state.buildProxies(Options{})
 	state.buildGroups()
 	result := map[string][]string{}
 	for _, outbound := range snapshot.Outbounds {
@@ -95,7 +95,7 @@ func ServerNames(snapshot config.Config, links map[string]link.Status) []string 
 	state := &buildState{config: snapshot, links: links, variants: map[string][]rules.Variant{},
 		active: map[string]bool{config.TargetDirect: true, config.TargetReject: true},
 		cache:  map[string][]dnsUpstream{}}
-	state.buildProxies()
+	state.buildProxies(Options{})
 	state.buildGroups()
 	result := []string{}
 	for _, entry := range state.named() {

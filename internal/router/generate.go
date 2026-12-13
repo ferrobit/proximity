@@ -14,6 +14,7 @@ import (
 	"proximity/internal/config"
 	"proximity/internal/link"
 	"proximity/internal/rules"
+	"proximity/internal/sites"
 )
 
 type NetworksFunc func(code string) ([]netip.Prefix, error)
@@ -63,14 +64,16 @@ type listener struct {
 }
 
 type Options struct {
-	Socket      string
-	Capture     bool
-	ProxyBind   string
-	ProbePort   int
-	ProbeSecret string
-	ProbeSource int
-	Hosts       map[string][]string
-	System      []string
+	Socket       string
+	Capture      bool
+	ProxyBind    string
+	ProbePort    int
+	ProbeSecret  string
+	ProbeSource  int
+	StaticPort   int
+	StaticSecret string
+	Hosts        map[string][]string
+	System       []string
 }
 
 type Layout struct {
@@ -209,7 +212,7 @@ func Ping(snapshot config.Config, links map[string]link.Status,
 	networksFunc NetworksFunc) []link.PingRule {
 	state := &buildState{config: snapshot, links: links, variants: map[string][]rules.Variant{},
 		active: map[string]bool{config.TargetDirect: true, config.TargetReject: true}}
-	state.buildProxies()
+	state.buildProxies(Options{})
 	state.buildGroups()
 	result := []link.PingRule{}
 	for _, route := range snapshot.Routes {
@@ -275,7 +278,7 @@ func build(snapshot config.Config, links map[string]link.Status, options Options
 		state.document.RoutingMark = link.CaptureMark
 		state.attachTun()
 	}
-	state.buildProxies()
+	state.buildProxies(options)
 	state.buildGroups()
 	state.buildProbe(options)
 	state.buildInbounds()
@@ -437,7 +440,9 @@ func (state *buildState) makeListener(inbound config.Inbound) listener {
 	return result
 }
 
-func (state *buildState) buildProxies() {
+// NOTE: A static outbound is the local web server of the static sites, reached as an HTTP
+// proxy: its user tells the server which outbound's sites answer (see sites.Server).
+func (state *buildState) buildProxies(options Options) {
 	for _, outbound := range state.config.Outbounds {
 		if !outbound.Enabled {
 			continue
@@ -464,6 +469,9 @@ func (state *buildState) buildProxies() {
 			setCredentials(proxy, options.Username, options.Password, options.TLS,
 				options.SkipCertVerify)
 			state.buildSplit(outbound, proxy)
+		case config.TypeStatic:
+			proxy["type"], proxy["server"], proxy["port"] = "http", listenLocal, options.StaticPort
+			setCredentials(proxy, sites.Username(outbound.Slot), options.StaticSecret, false, false)
 		default:
 			proxy["type"], proxy["udp"] = "direct", true
 			proxy["routing-mark"] = link.Table(outbound.Slot)

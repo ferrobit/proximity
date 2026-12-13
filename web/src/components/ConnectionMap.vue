@@ -119,7 +119,7 @@ import {
   ExpandOutlined, FullscreenExitOutlined, FullscreenOutlined, ZoomInOutlined, ZoomOutOutlined,
   DeploymentUnitOutlined, DesktopOutlined, EditOutlined, EyeOutlined, GlobalOutlined, LockOutlined, NodeIndexOutlined,
   PauseCircleOutlined, PlayCircleOutlined, QuestionOutlined, ReloadOutlined, SafetyCertificateOutlined, SendOutlined,
-  StopOutlined, SyncOutlined
+  StopOutlined, SyncOutlined, ContainerOutlined
 } from '@ant-design/icons-vue'
 import { api, canEdit, id } from '../api'
 import { activeStates, targetOptions } from '../format'
@@ -134,10 +134,10 @@ import FallbackDialog from '../views/FallbackDialog.vue'
 const props = defineProps({ overview: { type: Object, required: true } })
 const emit = defineEmits(['refresh'])
 
-const typeIcons = { host: GlobalOutlined, socks5: SendOutlined, http: CloudServerOutlined, openvpn: LockOutlined, amneziawg: SafetyCertificateOutlined }
+const typeIcons = { host: GlobalOutlined, socks5: SendOutlined, http: CloudServerOutlined, openvpn: LockOutlined, amneziawg: SafetyCertificateOutlined, static: ContainerOutlined }
 const kindIcons = { router: DeploymentUnitOutlined, route: NodeIndexOutlined, match: AppstoreOutlined, fallback: BranchesOutlined,
   internet: CloudOutlined, direct: ArrowRightOutlined, reject: StopOutlined, missing: QuestionOutlined }
-const typeColors = { host: '#1677ff', socks5: '#722ed1', http: '#2f54eb', openvpn: '#fa8c16', amneziawg: '#eb2f96' }
+const typeColors = { host: '#1677ff', socks5: '#722ed1', http: '#2f54eb', openvpn: '#fa8c16', amneziawg: '#eb2f96', static: '#13c2c2' }
 const kindColors = { router: '#0e9f97', route: '#13a8a8', match: '#5b6b79', fallback: '#9254de', internet: '#3d6fd8', direct: '#7a8794',
   reject: '#e5484d', missing: '#e5484d', entry: '#0b7f8a' }
 const { token } = theme.useToken()

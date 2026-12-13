@@ -23,9 +23,9 @@
 </p>
 
 <p align="center">
-  <img alt="Tests" src="https://img.shields.io/badge/tests-211%20passing-brightgreen">
-  <img alt="Coverage" src="https://img.shields.io/badge/coverage-94.0%25-brightgreen"><br>
-  <sub><b>211</b> Go tests, <b>94.0%</b> statement coverage, 317 end-to-end checks on
+  <img alt="Tests" src="https://img.shields.io/badge/tests-222%20passing-brightgreen">
+  <img alt="Coverage" src="https://img.shields.io/badge/coverage-93.9%25-brightgreen"><br>
+  <sub><b>222</b> Go tests, <b>93.9%</b> statement coverage, 317 end-to-end checks on
   <a href="docs/development.md#test-stands">ready stands</a></sub>
 </p>
 
@@ -71,7 +71,7 @@ Proximity generates its configuration, manages the tunnels and gives you a web U
 
 | Area | What you get |
 |---|---|
-| ⇥&nbsp;**Outbounds** | HOST Network (default route or a specific interface/gateway), SOCKS5 (auth, TLS, UDP relay), HTTP proxy (separate HTTPS/FTP servers, TLS), OpenVPN (login, password, TOTP one-time codes, private key password), AmneziaWG (`.conf` upload, `vpn://` key import, QR code from an image) |
+| ⇥&nbsp;**Outbounds** | HOST Network (default route or a specific interface/gateway), SOCKS5 (auth, TLS, UDP relay), HTTP proxy (separate HTTPS/FTP servers, TLS), OpenVPN (login, password, TOTP one-time codes, private key password), AmneziaWG (`.conf` upload, `vpn://` key import, QR code from an image), Static Sites (Proximity answers chosen hosts itself with uploaded files, HTTP and HTTPS, [details](docs/user-guide.md#static-sites)) |
 | ⎇&nbsp;**Fallbacks** | Proxy groups of outbounds in priority order (bottom of the Routes page): either "first outbound that Proximity sees as good" or a mihomo health check by URL |
 | ⋔&nbsp;**Routes** | 15 mihomo directives, editor with syntax highlighting (domains, subdomains, IPs, masks, ports, comments), load/save/sort of the lists, automatic normalization (URLs → domains, IDN → punycode, `IP:port` → `AND` rule, masks), `#` comments, overlap and duplicate warnings, up/down ordering |
 | ⇤&nbsp;**Inbounds** | SOCKS5 proxy servers and OpenVPN servers on ports 7800–7898 with their own users, optional anonymous access, TLS / TOTP, generated keys and certificates, one-click client configuration export; traffic goes to the host connection, to the routes or to a chosen outbound |

@@ -33,8 +33,10 @@ flowchart TB
         Link["link<br/>outbound drivers, inbound servers, monitoring, routing, capture"]
         Auth["auth<br/>PBKDF2 passwords, tokens"]
         Wg["wgconf<br/>WireGuard / AmneziaWG config, vpn:// import"]
+        Sites["sites<br/>web server of static outbounds, own CA"]
     end
-    Server --> Config & Router & Link & Auth
+    Server --> Config & Router & Link & Auth & Sites
+    Mihomo -- "HTTP CONNECT, user static&lt;N&gt;" --> Sites
     Config --> Rules & Wg
     Router --> Rules
     Router -- "config.yaml, unix socket API" --> Mihomo["mihomo"]
@@ -54,6 +56,7 @@ flowchart TB
 | `internal/auth` | Password hashing (PBKDF2-SHA256, 600 000 iterations), signed session tokens, bootstrap admin |
 | `internal/wgconf` | Parsing WireGuard/AmneziaWG configuration, Amnezia `vpn://` import |
 | `internal/clock` | SNTP client, host clock check, Proximity's own time (offset) |
+| `internal/sites` | Web server of the Static Sites outbounds: a local HTTP proxy for mihomo that serves every tunnel by host, file store by SHA-256, CA and certificates on the fly |
 | `web` | Vue 3 single-page app, built by Vite and embedded with `go:embed`; every asset has a gzip twin (`name.gz`) that the server sends to browsers accepting gzip |
 
 The only third-party Go dependency is `testify`, used in tests. The binary is built with
@@ -116,6 +119,7 @@ it:
 | HTTP | `http` | one server for all protocols, or extra proxies `<ID>~https` / `<ID>~ftp` selected by destination port 443 / 21 |
 | OpenVPN | `direct` + `routing-mark` | traffic is routed by mark into the tunnel's table |
 | AmneziaWG | `direct` + `routing-mark` | same as OpenVPN |
+| Static Sites | `http` to `127.0.0.1:<random port>` | user `static<slot>`, a random password per start; see below |
 
 Fallbacks become `proxy-groups`:
 
@@ -126,6 +130,19 @@ Fallbacks become `proxy-groups`:
 
 A fallback with no enabled members is skipped with a warning; routes that target it are
 skipped too.
+
+A Static Sites outbound has no remote side. `internal/sites` listens on a random local port
+as an HTTP proxy with one user per outbound; mihomo opens `CONNECT host:port` (it uses
+`CONNECT` for every port, plain HTTP too), the server answers `200` and serves the tunnel as
+a web server. The first byte decides: `0x16` is a TLS handshake, answered with a
+certificate for the server name (or the `CONNECT` host) issued by the CA of `static/ca.pem`
+(ECDSA P-256, 10 years; leaf certificates 397 days, in memory); anything else is plain
+HTTP. The site is chosen by the `Host` header (the `CONNECT` host when it is empty): the
+exact name, then the nearest `*.` name, then `*`. Bodies are files `static/files/<sha256>`;
+the configuration keeps the hash, so the list of outbounds stays small and a file used twice
+is kept once. A body nobody refers to is removed an hour after its last write (an upload
+waits for its dialog to be saved). The link driver of the outbound is the proxy driver
+checking a TCP connection to this port.
 
 The generated configuration can be viewed in **Routes → Router configuration** (highlighted,
 with **Copy** and **Save**). It is JSON, which mihomo reads as YAML; the dialog can also show
@@ -584,6 +601,8 @@ All persistent data lives in the settings folder mounted as `/config`:
 | `logs/<outbound\|inbound>-<N>.log` | buffered: once a second, at 256 waiting lines and on shutdown (trimmed to *Lines to keep*: 300 by default, 3000 for a verbose service) | logs of outbounds (by slot) and inbounds (by port) |
 | `mihomo/config.yaml` | on every synchronization | generated mihomo configuration |
 | `mihomo/geoip.metadb`, `geosite.dat` | first start | GeoIP / GeoSite databases |
+| `static/files/<sha256>` | on upload and backup import; unused ones removed after an hour | bodies of the files of static sites |
+| `static/ca.pem`, `ca-key.pem` | at the first HTTPS request of a static site or `GET /api/static/ca` | CA of the static sites |
 
 Runtime files (unix socket, generated tunnel and server configs, hook output, `auth.json`
 of OpenVPN inbounds) are in `/run/proximity`.

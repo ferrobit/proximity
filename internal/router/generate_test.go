@@ -950,3 +950,24 @@ func TestUsed_Targets(t *testing.T) {
 		"HOST 3": true, "AmneziaWG 1": true, "Fallback 2": true, "SOCKS5 1": true, "HTTP 1": true},
 		Used(snapshot))
 }
+
+func TestGenerate_Static(t *testing.T) {
+	snapshot := config.Default()
+	added, err := snapshot.AddOutbound(config.Outbound{Type: config.TypeStatic, Enabled: true,
+		Static: &config.StaticOptions{Sites: []config.StaticSite{{
+			Hosts: []string{"stub.test"}}}}})
+	require.NoError(t, err)
+	_, err = snapshot.AddRoute(config.Route{Directive: "DOMAIN-SUFFIX", Target: added.ID,
+		Enabled: true, Params: []string{"stub.test"}})
+	require.NoError(t, err)
+	data, warnings, err := Generate(snapshot, nil, Options{Socket: "socket", StaticPort: 17000,
+		StaticSecret: "secret"})
+	require.NoError(t, err)
+	require.Empty(t, warnings)
+	result := document{}
+	require.NoError(t, json.Unmarshal(data, &result))
+	require.Equal(t, []map[string]any{{"name": "Static 1", "type": "http", "server": "127.0.0.1",
+		"port": 17000.0, "username": "static" + fmt.Sprint(added.Slot), "password": "secret"}}, result.Proxies)
+	require.Equal(t, []string{"DOMAIN-SUFFIX,stub.test,Static 1", "MATCH,DIRECT"}, result.Rules)
+	require.Equal(t, []link.PingRule{{Allow: true}}, Ping(snapshot, nil, nil))
+}

@@ -25,6 +25,7 @@ proximity/
 │   ├── router/             mihomo config generator, mihomo process, traffic tracker
 │   ├── rules/              route parsing, normalization, consistency checks
 │   ├── server/             HTTP API and control loop
+│   ├── sites/              web server of Static Sites outbounds, file store, own CA
 │   └── wgconf/             WireGuard / AmneziaWG config parser, vpn:// import
 ├── web/                    Vue 3 + Ant Design Vue UI (Vite); dist/ is built, embedded, not committed
 ├── scripts/
@@ -302,19 +303,20 @@ The header of `README.md` (two badges and a line), the first line of
 [Project status](status.md) and the table below show the number of tests and the coverage. Run `make coverage-docs` after every
 change of the Go code: it replaces these numbers and changes nothing else.
 
-Current state (version 1.2.0): **211 tests, all passing, 94.0% total statement coverage.**
+Current state (version 1.2.0): **222 tests, all passing, 93.9% total statement coverage.**
 
 | Package | Coverage |
 |---|---|
 | `cmd/proximity` | 81.5% |
 | `internal/auth` | 94.1% |
 | `internal/clock` | 96.5% |
-| `internal/config` | 96.4% |
+| `internal/config` | 96.6% |
 | `internal/geoip` | 91.7% |
 | `internal/link` | 91.4% |
 | `internal/router` | 97.6% |
 | `internal/rules` | 99.1% |
-| `internal/server` | 93.2% |
+| `internal/server` | 93.0% |
+| `internal/sites` | 89.8% |
 | `internal/tools` | 90.2% |
 | `internal/wgconf` | 97.5% |
 

@@ -202,7 +202,7 @@ func (options DNSOptions) clone() DNSOptions {
 }
 
 func (outbound *Outbound) Carrier() string {
-	if outbound.Type == TypeHTTP || (outbound.Socks5 != nil && !outbound.Socks5.UDP) {
+	if outbound.Type == TypeHTTP || outbound.Type == TypeStatic || (outbound.Socks5 != nil && !outbound.Socks5.UDP) {
 		return CarrierTCP
 	}
 	return CarrierUDP

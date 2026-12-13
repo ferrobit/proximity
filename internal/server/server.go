@@ -28,6 +28,7 @@ import (
 	"proximity/internal/geoip"
 	"proximity/internal/link"
 	"proximity/internal/router"
+	"proximity/internal/sites"
 )
 
 type Options struct {
@@ -85,6 +86,7 @@ type Server struct {
 	traced    map[string]tracedConnection
 	guard     *loginGuard
 	tls       *tls.Certificate
+	sites     *sites.Server
 }
 
 type tracedConnection struct {
@@ -120,6 +122,8 @@ type action func(request *http.Request, session session) (any, error)
 const cookieName = "proximity_session"
 const sessionLifetime = 7 * 24 * time.Hour
 const maxBodySize = 4 << 20
+const maxBackupSize = 512 << 20
+const sitesFolder = "static"
 const pollInterval = 500 * time.Millisecond
 const nameTimeout = 5 * time.Second
 const geoipFile = "geoip.metadb"
@@ -175,6 +179,9 @@ func internalNew(options Options) (*Server, error) {
 		lookupSystem: net.DefaultResolver.LookupHost}
 	if server.probe.port, server.probe.secret, err = makeProbe(); err != nil {
 		return nil, err
+	} else if server.sites, err = sites.New(filepath.Join(options.ConfigPath, sitesFolder),
+		options.Logf); err != nil {
+		return nil, err
 	}
 	if server.clock == nil {
 		server.clock = clock.NewWith(filepath.Join(options.RunPath, "clock.json"),
@@ -192,7 +199,7 @@ func internalNew(options Options) (*Server, error) {
 	if server.manager, err = link.NewManager(link.Options{Directory: options.RunPath,
 		StateDir: options.ConfigPath, Executable: options.Executable, Tools: options.Tools,
 		HostNetwork: options.HostNetwork, Changed: server.notify, Clock: server.clock,
-		Resolve: server.resolve}); err != nil {
+		Resolve: server.resolve, Static: server.sites.Address()}); err != nil {
 		return nil, err
 	} else if server.mihomo, err = router.NewMihomo(options.MihomoBinary, home,
 		filepath.Join(options.RunPath, "mihomo.sock"), server.print); err != nil {
@@ -269,7 +276,11 @@ func fail(code int, format string, arguments ...any) error {
 }
 
 func decode(request *http.Request, target any) error {
-	decoder := json.NewDecoder(http.MaxBytesReader(nil, request.Body, maxBodySize))
+	return decodeLimited(request, target, maxBodySize)
+}
+
+func decodeLimited(request *http.Request, target any, limit int64) error {
+	decoder := json.NewDecoder(http.MaxBytesReader(nil, request.Body, limit))
 	if err := decoder.Decode(target); err != nil {
 		return fmt.Errorf("failed to decode request: %w", err)
 	}
@@ -314,6 +325,7 @@ func (server *Server) Run(ctx context.Context) error {
 	server.manager.Close()
 	server.clock.Close()
 	server.mihomo.Close()
+	server.sites.Close()
 	if err := server.tracker.Save(); err != nil {
 		server.options.Logf("%v", err)
 	}
@@ -606,6 +618,10 @@ func (server *Server) synchronize() {
 	server.clock.Apply(server.clockOptions(snapshot.Settings))
 	server.manager.SetActive(running, snapshot)
 	server.manager.Apply(snapshot.Outbounds, snapshot.Settings)
+	server.sites.Apply(snapshot.Outbounds)
+	if removed := server.sites.Clean(snapshot.StaticHashes(), time.Now()); removed != 0 {
+		server.options.Logf("removed %v unused files of static sites", removed)
+	}
 	links := server.manager.Status()
 	for _, outbound := range snapshot.Outbounds {
 		status, found := links[outbound.ID]
@@ -653,7 +669,8 @@ func (server *Server) synchronize() {
 	options := router.Options{Socket: server.mihomo.Socket(), ProxyBind: server.options.ProxyBind,
 		Capture:   server.options.HostNetwork && snapshot.Settings.Capture,
 		ProbePort: server.probe.port, ProbeSecret: server.probe.secret,
-		ProbeSource: probeSourceBase, Hosts: hosts, System: system}
+		ProbeSource: probeSourceBase, StaticPort: server.sites.Port(),
+		StaticSecret: server.sites.Secret(), Hosts: hosts, System: system}
 	data, warnings, err := router.Generate(generated, links, options)
 	if err == nil && running {
 		err = server.mihomo.Apply(data)

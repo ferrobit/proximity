@@ -18,7 +18,10 @@ function checkInstance(response) {
 async function request(method, path, body, quiet) {
   const started = performance.now()
   const options = { method, headers: { 'X-Requested-With': 'proximity' }, credentials: 'same-origin' }
-  if (body !== undefined) {
+  if (body instanceof Blob) {
+    options.headers['Content-Type'] = 'application/octet-stream'
+    options.body = body
+  } else if (body !== undefined) {
     options.headers['Content-Type'] = 'application/json'
     options.body = JSON.stringify(body)
   }
@@ -68,6 +71,8 @@ export const api = {
   get: (path, quiet) => request('GET', path, undefined, quiet),
   download,
   post: (path, body) => request('POST', path, body === undefined ? {} : body),
+  // NOTE: A file goes as it is, not as JSON: the body of a static site (up to 64 MB).
+  upload: (path, blob) => request('POST', path, blob),
   put: (path, body) => request('PUT', path, body),
   remove: (path) => request('DELETE', path)
 }

@@ -168,6 +168,9 @@ func (server *Server) register() {
 	server.handle("GET /api/outbounds/{id}/log", 2, server.getOutboundLog)
 	server.handle("DELETE /api/outbounds/{id}/log", 2, server.clearOutboundLog)
 	server.handle("POST /api/import/amneziawg", 2, server.importAmnezia)
+	server.handle("POST /api/static/files", 2, server.uploadStatic)
+	server.handle("GET /api/static/files/{hash}", 2, server.downloadStatic)
+	server.handle("GET /api/static/ca", 1, server.staticAuthority)
 	server.handle("GET /api/fallbacks", 1, server.getFallbacks)
 	server.handle("POST /api/fallbacks", 2, server.addFallback)
 	server.handle("PUT /api/fallbacks/{id}", 2, server.updateFallback)
@@ -460,6 +463,8 @@ func (server *Server) addOutbound(request *http.Request, _ session) (any, error)
 	body, result := config.Outbound{Autostart: true}, config.Outbound{}
 	if err := decode(request, &body); err != nil {
 		return nil, err
+	} else if err = server.checkStatic(&body); err != nil {
+		return nil, err
 	} else if err = server.store.Update(func(config *config.Config) error {
 		var err error
 		result, err = config.AddOutbound(body)
@@ -473,6 +478,8 @@ func (server *Server) addOutbound(request *http.Request, _ session) (any, error)
 func (server *Server) updateOutbound(request *http.Request, _ session) (any, error) {
 	body, id := config.Outbound{Autostart: true}, request.PathValue("id")
 	if err := decode(request, &body); err != nil {
+		return nil, err
+	} else if err = server.checkStatic(&body); err != nil {
 		return nil, err
 	}
 	return body, server.store.Update(func(config *config.Config) error {
@@ -908,12 +915,20 @@ func (server *Server) controlRouter(request *http.Request, current session) (any
 
 func (server *Server) exportBackup(_ *http.Request, _ session) (any, error) {
 	snapshot := server.store.Snapshot()
-	return snapshot.Export(time.Now()), nil
+	result := snapshot.Export(time.Now())
+	if files, err := server.exportStatic(snapshot.StaticHashes()); err != nil {
+		return nil, err
+	} else if len(files) != 0 {
+		result.Files = files
+	}
+	return result, nil
 }
 
 func (server *Server) importBackup(request *http.Request, current session) (any, error) {
 	body := config.Backup{}
-	if err := decode(request, &body); err != nil {
+	if err := decodeLimited(request, &body, maxBackupSize); err != nil {
+		return nil, err
+	} else if err = server.importStatic(body.Files); err != nil {
 		return nil, err
 	} else if err = server.store.Update(func(config *config.Config) error {
 		return config.Import(body, current.level >= 3)
