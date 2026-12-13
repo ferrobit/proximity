@@ -154,6 +154,7 @@ type Route struct {
 	Params    []string `json:"params"`
 	Enabled   bool     `json:"enabled"`
 	Provided  string   `json:"provided,omitempty"`
+	Off       bool     `json:"off,omitempty"`
 }
 
 type Config struct {

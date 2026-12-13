@@ -140,7 +140,7 @@ export function buildGraph(data, overview, showDisabled) {
     const id = add({ id: `route:${route.key}`, column: 2, kind: 'route', record: route, title: route.id,
       subtitle: `${route.directive} ${params[0] || ''}${params.length > 1 ? ` +${params.length - 1}` : ''}`,
       disabled: !route.enabled, state: !route.enabled ? 'off' : warned.has(route.key) ? 'warn' : 'info', metric: `#${index + 1}`,
-      provided: !!route.provided, details: [['Directive', route.directive], ['Target', route.target],
+      provided: !!route.provided, on: route.provided ? !route.off : route.enabled, details: [['Directive', route.directive], ['Target', route.target],
         ['Parameters', `${params.length} line${params.length === 1 ? '' : 's'}`]] })
     connect('router', id)
     connect(id, resolve(route.target))

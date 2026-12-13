@@ -1395,9 +1395,28 @@ func TestSetRoutes_Lifecycle(t *testing.T) {
 		require.NoError(t, config.Validate())
 	}
 	{
-		key := config.Routes[0].Key
-		require.EqualError(t, config.UpdateRoute(key, Route{Target: "REJECT",
-			Params: []string{"1.1.1.1"}}), "provided route follows its VPN connection")
+		key, provided := config.Routes[0].Key, config.Routes[0]
+		require.NoError(t, config.UpdateRoute(key, Route{Target: "REJECT", Enabled: true,
+			Params: []string{"1.1.1.1"}}))
+		require.Equal(t, provided, config.Routes[0])
+		require.NoError(t, config.UpdateRoute(key, Route{Target: "REJECT"}))
+		provided.Enabled, provided.Off = false, true
+		require.Equal(t, provided, config.Routes[0])
+		changed, err := config.SetRoutes("OpenVPN 1", true, true, networks)
+		require.NoError(t, err)
+		require.False(t, changed)
+		changed, err = config.SetRoutes("OpenVPN 1", true, true, []string{"10.2.0.0/16"})
+		require.NoError(t, err)
+		require.True(t, changed)
+		require.False(t, config.Routes[0].Enabled)
+		require.Equal(t, []string{"10.2.0.0/16"}, config.Routes[0].Params)
+		require.NoError(t, config.UpdateRoute(key, Route{Enabled: true}))
+		require.False(t, config.Routes[0].Off)
+		require.False(t, config.Routes[0].Enabled)
+		changed, err = config.SetRoutes("OpenVPN 1", true, true, networks)
+		require.NoError(t, err)
+		require.True(t, changed)
+		require.True(t, config.Routes[0].Enabled)
 		require.ErrorContains(t, config.RemoveRoute(key), "provided route is read-only")
 		require.NoError(t, config.MoveRoute(key, 1))
 		require.Equal(t, "Routes of OpenVPN 1", config.Routes[1].ID)

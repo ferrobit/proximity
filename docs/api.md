@@ -198,7 +198,7 @@ Empty key and certificate fields are generated on save.
 | `POST /api/routes` | 2 | `{id, directive, target, params: [...], enabled}` |
 | `POST /api/routes/preview` | 1 | Same body → `{params, lines}` (normalized parameters and mihomo rules) or an error with the line number |
 | `PUT /api/routes/default` | 2 | `{target}` — target for everything else |
-| `PUT /api/routes/{key}` | 2 | Replace (routes are addressed by their internal `key`). A *provided* route (`provided` holds the ID of its VPN outbound) answers `400 provided route follows its VPN connection`: it exists while `use_routes` of the outbound is on and is switched by the state of the connection; it can only be moved |
+| `PUT /api/routes/{key}` | 2 | Replace (routes are addressed by their internal `key`). A *provided* route (`provided` holds the ID of its VPN outbound) takes only `enabled` and ignores the other fields: `false` sets `off` (the route stays off whatever the connection does), `true` clears it and the route follows the state of the connection again. It exists while `use_routes` of the outbound is on |
 | `DELETE /api/routes/{key}` | 2 | Delete |
 | `POST /api/routes/{key}/move` | 2 | `{delta}` |
 | `GET /api/router/config` | 2 | `{config}` — current mihomo configuration |

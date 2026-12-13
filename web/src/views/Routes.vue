@@ -30,8 +30,8 @@
         </template>
         <template v-else-if="column.key === 'number'">{{ index + 1 }}</template>
         <template v-else-if="column.key === 'enabled'">
-          <a-tooltip v-if="record.provided" title="Follows the VPN connection: on while it is up and has given its routes">
-            <a-switch size="small" :checked="record.enabled" disabled />
+          <a-tooltip v-if="record.provided" :title="record.off ? 'Switched off: the networks of the VPN are not routed' : 'Follows the VPN connection: active while it is up and has given its routes. Switch off to stop using them'">
+            <a-switch size="small" :checked="!record.off" :disabled="!canEdit()" @change="toggle(record, $event)" />
           </a-tooltip>
           <a-switch v-else size="small" :checked="record.enabled" :disabled="!canEdit()" @change="toggle(record, $event)" />
         </template>
@@ -39,6 +39,9 @@
           <b>{{ record.id }}</b>
           <a-tooltip v-if="record.provided" title="Filled with the routes of the VPN connection. Remove it with 'Receive routes' of the outbound.">
             <a-tag color="gold" style="margin-left: 6px"><LockOutlined /> provided</a-tag>
+          </a-tooltip>
+          <a-tooltip v-if="record.provided && !record.off && !record.enabled" title="Turns on when the VPN connection is up and has given its routes">
+            <span class="muted" style="margin-left: 6px">waiting for VPN</span>
           </a-tooltip>
           <a-tooltip v-if="warned.has(record.key)" title="See warnings above"><WarningOutlined style="margin-left: 6px; color: var(--tone-warn)" /></a-tooltip>
         </template>

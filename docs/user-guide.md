@@ -250,7 +250,7 @@ Tabs: **General**, **OpenVPN**, **Authentication**, **Monitoring**.
 - **Use DNS servers pushed by VPN** (on for a new outbound) — resolve the domains of routes
   that target this outbound through the VPN's DNS.
 - **Receive routes** — keep a route with the networks announced by the VPN; it is on only
-  while the connection is up (see [Routes provided by a VPN](routes.md#routes-provided-by-a-vpn)).
+  while the connection is up and can be switched off in the route list (see [Routes provided by a VPN](routes.md#routes-provided-by-a-vpn)).
   AmneziaWG has the same switch: its networks are the `AllowedIPs`.
 
 **Authentication** tab:
@@ -448,7 +448,7 @@ when the route is off. The states refresh every 3 seconds.
 
 - 🔒 **provided** routes come from a VPN outbound with *Receive routes* on; they are
   read-only (👁 to view) and switch themselves on and off with the connection, but can be
-  moved.
+  moved and switched off by hand (then they stay off until switched on again).
 - **Router configuration** — the complete generated mihomo configuration, read-only, with
   numbered lines and highlighting: keys, strings, numbers and `true` / `false`, IP addresses
   and masks, domains, ports, outbound and fallback names; the `rules` list is highlighted

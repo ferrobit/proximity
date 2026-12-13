@@ -766,6 +766,16 @@ document `proximity-openvpn-test-report.md`.
   - The position is saved: after a restart the route is where the user
     left it.
   - With the checkbox off there is no such route.
+- [x] **Switch off the routes received from a VPN by hand**
+  - Done 2026-12-13: the **On** switch of a provided route works in the route list and on
+    the connection map. Off (`off` in `config.json`) keeps the route off whatever the
+    connection does, its place and networks stay; on gives it back to the connection
+    (*waiting for VPN* while it is down). `PUT /api/routes/{key}` of a provided route takes
+    only `enabled`. Proxies (SOCKS5, HTTP) give no routes, so the VPN outbounds (OpenVPN,
+    AmneziaWG) are all there is; the flag sits on the route, so any future source gets it.
+    Tests: `TestSetRoutes_Lifecycle`, `TestServer_ProvidedRoutes`.
+  - Original task: any routing received through proxies, VPN and the rest must be
+    switchable; it was locked.
 
 ## Configuration
 

@@ -189,8 +189,12 @@ of its configuration, or the `AllowedIPs` of AmneziaWG (without `0.0.0.0/0`).
 - The route **follows the connection**: it appears and is switched on when the connection
   is up and has given its routes, it is switched off (and keeps its networks) while the
   connection is down or stopped, and it is updated when the VPN reconnects with other
-  routes.
-- It can't be edited, switched by hand or deleted (👁 opens a read-only view).
+  routes. Switched on while the connection is down, the list shows *waiting for VPN*.
+- Its **On** switch (in the list and on the connection map) is yours: off keeps the route
+  off whatever the connection does, so the networks of the VPN are not routed, while the
+  route keeps its place and its networks are still updated; on gives it back to the
+  connection. The choice is saved and survives restarts.
+- It can't be edited or deleted (👁 opens a read-only view).
 - A new route of this kind is put **at the top** of the list. Move it up and down like any
   other route: the place is saved and survives restarts.
 - Turn **Receive routes** off and the route is removed.

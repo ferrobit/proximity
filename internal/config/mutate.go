@@ -265,7 +265,7 @@ func (config *Config) AddRoute(route Route) (Route, error) {
 	if err != nil {
 		return Route{}, err
 	}
-	route.Key, route.Provided = key, ""
+	route.Key, route.Provided, route.Off = key, "", false
 	if err = config.prepareRoute(&route, -1); err != nil {
 		return Route{}, err
 	}
@@ -277,10 +277,15 @@ func (config *Config) UpdateRoute(key string, route Route) error {
 	index := config.findRoute(key)
 	if index < 0 {
 		return fmt.Errorf("route '%v' does not exist", key)
-	} else if current := config.Routes[index]; current.Provided != "" {
-		return errors.New("provided route follows its VPN connection")
+	} else if current := &config.Routes[index]; current.Provided != "" {
+		// NOTE: Only the switch of a provided route is set by hand: off keeps it off whatever
+		// its connection does, on gives it back to the connection (the next apply turns it on).
+		if current.Off = !route.Enabled; current.Off {
+			current.Enabled = false
+		}
+		return nil
 	}
-	route.Key, route.Provided = key, ""
+	route.Key, route.Provided, route.Off = key, "", false
 	if err := config.prepareRoute(&route, index); err != nil {
 		return err
 	}
@@ -304,8 +309,8 @@ func (config *Config) MoveRoute(key string, delta int) error {
 }
 
 // NOTE: The route of a VPN connection exists while the outbound receives routes. It is on
-// while the connection is up and has given its routes, and keeps its place in the list and
-// its last networks while the connection is down.
+// while the connection is up and has given its routes and is not switched off by hand, and
+// keeps its place in the list and its last networks while the connection is down.
 func (config *Config) SetRoutes(id string, wanted bool, active bool, networks []string) (bool,
 	error) {
 	index := slices.IndexFunc(config.Routes, func(route Route) bool {
@@ -319,8 +324,9 @@ func (config *Config) SetRoutes(id string, wanted bool, active bool, networks []
 		return true, nil
 	} else if index >= 0 {
 		route := &config.Routes[index]
-		changed := route.Enabled != enabled || (enabled && !slices.Equal(route.Params, networks))
-		if route.Enabled = enabled; enabled {
+		changed := route.Enabled != (enabled && !route.Off) ||
+			(enabled && !slices.Equal(route.Params, networks))
+		if route.Enabled = enabled && !route.Off; enabled {
 			route.Params = slices.Clone(networks)
 		}
 		return changed, nil

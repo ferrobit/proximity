@@ -51,7 +51,7 @@
             <template #title>
               <div class="popover-title">
                 <span><component :is="iconOf(node)" /> {{ node.title }}</span>
-                <a-switch v-if="toggleable(node)" size="small" :checked="!node.disabled" :loading="busy === node.id"
+                <a-switch v-if="toggleable(node)" size="small" :checked="node.on ?? !node.disabled" :loading="busy === node.id"
                   checked-children="on" un-checked-children="off" @change="toggle(node, $event)" />
               </div>
             </template>
@@ -188,7 +188,7 @@ const iconOf = (node) => node.kind === 'entry' ? node.icon === 'host' ? DesktopO
 const colorOf = (node) => node.kind === 'outbound' || node.kind === 'inbound' ? typeColors[node.type] : kindColors[node.kind]
 const editable = (node) => ['outbound', 'inbound', 'route', 'fallback', 'match'].includes(node.kind)
 const controllable = (node) => ['outbound', 'inbound', 'router'].includes(node.kind)
-const toggleable = (node) => canEdit() && ['outbound', 'inbound', 'route', 'fallback'].includes(node.kind) && !node.provided
+const toggleable = (node) => canEdit() && ['outbound', 'inbound', 'route', 'fallback'].includes(node.kind)
 const clickable = (node) => (canEdit() && editable(node)) || !!node.link
 const startable = (node) => node.kind === 'router' ? !props.overview.router.running
   : !node.disabled && !activeStates.includes(node.record.status.state)

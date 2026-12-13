@@ -1566,11 +1566,18 @@ func TestServer_ProvidedRoutes(t *testing.T) {
 	require.True(t, snapshot.Routes[0].Enabled)
 	key := url.PathEscape(snapshot.Routes[0].Key)
 	{
-		code, body, _ := call(t, server, admin, http.MethodPut, "/api/routes/"+key,
+		code, _, _ := call(t, server, admin, http.MethodPut, "/api/routes/"+key,
 			config.Route{Enabled: false, Directive: "DOMAIN", Params: []string{"ignored.test"}})
-		require.Equal(t, http.StatusBadRequest, code)
-		require.Equal(t, "provided route follows its VPN connection", body["error"])
-		code, body, _ = call(t, server, admin, http.MethodDelete, "/api/routes/"+key, nil)
+		require.Equal(t, http.StatusOK, code)
+		route := server.store.Snapshot().Routes[0]
+		require.Equal(t, []string{"10.55.0.0/16"}, route.Params)
+		require.True(t, route.Off)
+		require.False(t, route.Enabled)
+		code, _, _ = call(t, server, admin, http.MethodPut, "/api/routes/"+key,
+			config.Route{Enabled: true})
+		require.Equal(t, http.StatusOK, code)
+		require.False(t, server.store.Snapshot().Routes[0].Off)
+		code, body, _ := call(t, server, admin, http.MethodDelete, "/api/routes/"+key, nil)
 		require.Equal(t, http.StatusBadRequest, code)
 		require.Equal(t, "provided route is read-only", body["error"])
 		code, _, _ = call(t, server, admin, http.MethodPost, "/api/routes/"+key+"/move",

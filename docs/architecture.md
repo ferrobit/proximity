@@ -85,7 +85,8 @@ it:
    - outbound drivers are started, restarted (only when their settings changed) or stopped;
    - for a VPN outbound with *Receive routes* (`use_routes`) the *provided* route is kept:
      created at the top and switched on when the tunnel is up and has reported its routes,
-     switched off while it is down, removed when the option is off;
+     switched off while it is down or switched off by hand (`off`), removed when the option
+     is off;
    - a new mihomo configuration is generated from outbounds, fallbacks, routes and the
      current outbound states;
    - the configuration is checked with `mihomo -t` and applied through mihomo's unix
