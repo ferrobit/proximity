@@ -1813,3 +1813,66 @@ func TestValidate_Problems(t *testing.T) {
 		require.Equal(t, 3000, config.Settings.VerboseLogLines)
 	}
 }
+
+func TestAddOutbound_Hysteria2(t *testing.T) {
+	config := makeConfig(t)
+	outbound, err := config.AddOutbound(Outbound{Type: TypeHysteria2, Hysteria2: &Hysteria2Options{
+		Server: " Hy.Example.com ", Ports: "443, 20000-30000", HopInterval: 15, Password: "secret",
+		Obfs: " Salamander ", ObfsPassword: "mask", SNI: " cdn.example.com ", Up: 30, Down: 200}})
+	require.NoError(t, err)
+	require.Equal(t, "Hysteria2 1", outbound.ID)
+	require.Equal(t, Hysteria2Options{Server: "Hy.Example.com", Port: 443,
+		Ports: "443,20000-30000", HopInterval: 15, Password: "secret", Obfs: ObfsSalamander,
+		ObfsPassword: "mask", SNI: "cdn.example.com", Up: 30, Down: 200}, *outbound.Hysteria2)
+	require.Equal(t, CarrierUDP, outbound.Carrier())
+	require.True(t, outbound.IsProxy())
+	require.False(t, outbound.IsTunnel())
+	require.Nil(t, outbound.Monitoring)
+	require.Equal(t, []string{"hy.example.com"}, outbound.Hosts())
+	require.Equal(t, 443, outbound.Hysteria2.FirstPort())
+	{
+		clone := outbound.Clone()
+		clone.Hysteria2.Password = "x"
+		require.Equal(t, "secret", outbound.Hysteria2.Password)
+	}
+	{
+		outbound, err := config.AddOutbound(Outbound{Type: TypeHysteria2, Hysteria2: &Hysteria2Options{
+			Server: "192.0.2.1", Port: 8443, HopInterval: 15, Password: "p", ObfsPassword: "m"}})
+		require.NoError(t, err)
+		require.Equal(t, Hysteria2Options{Server: "192.0.2.1", Port: 8443, Password: "p"},
+			*outbound.Hysteria2)
+		require.Equal(t, 8443, outbound.Hysteria2.FirstPort())
+		outbound.Hysteria2.Ports = "20000-30000"
+		require.NoError(t, config.UpdateOutbound(outbound.ID, outbound))
+		require.Equal(t, 8443, config.Outbounds[len(config.Outbounds)-1].Hysteria2.Port)
+		require.Equal(t, 20000, config.Outbounds[len(config.Outbounds)-1].Hysteria2.FirstPort())
+	}
+	for _, item := range []struct {
+		options Hysteria2Options
+		message string
+	}{
+		{Hysteria2Options{Port: 443, Password: "p"}, "invalid server address ''"},
+		{Hysteria2Options{Server: "a", Password: "p"}, "invalid port (0)"},
+		{Hysteria2Options{Server: "a", Port: 443}, "Hysteria2 password does not exist"},
+		{Hysteria2Options{Server: "a", Ports: "443-", Password: "p"}, "invalid port range '443-'"},
+		{Hysteria2Options{Server: "a", Ports: "30000-20000", Password: "p"},
+			"invalid port range '30000-20000'"},
+		{Hysteria2Options{Server: "a", Ports: "1,70000", Password: "p"},
+			"invalid port range '1,70000'"},
+		{Hysteria2Options{Server: "a", Ports: "0-10", Password: "p"}, "invalid port range '0-10'"},
+		{Hysteria2Options{Server: "a", Port: 1, Password: "p", Obfs: "xor"},
+			"unexpected obfuscation 'xor'"},
+		{Hysteria2Options{Server: "a", Port: 1, Password: "p", Obfs: "salamander"},
+			"obfuscation password does not exist"},
+		{Hysteria2Options{Server: "a", Port: 1, Password: "p", SNI: "bad name"},
+			"invalid server name 'bad name'"},
+		{Hysteria2Options{Server: "a", Port: 1, Password: "p", Up: -1}, "invalid upload speed (-1)"},
+		{Hysteria2Options{Server: "a", Port: 1, Password: "p", Down: 100001},
+			"invalid download speed (100001)"},
+		{Hysteria2Options{Server: "a", Ports: "443", HopInterval: 1, Password: "p"},
+			"invalid hop interval (1), expected 5..3600"},
+	} {
+		_, err := config.AddOutbound(Outbound{Type: TypeHysteria2, Hysteria2: &item.options})
+		require.ErrorContains(t, err, item.message)
+	}
+}

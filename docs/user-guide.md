@@ -173,7 +173,7 @@ A stopped or failed outbound keeps its state after a container restart: it is no
 again until **Start** or **Restart** is pressed (or its settings change, for a failed one).
 The log is kept too, so the reason of the last failure stays visible.
 
-**Add outbound** opens a menu with the six types:
+**Add outbound** opens a menu with the seven types:
 
 ![Add outbound menu](images/outbound-add-menu.png)
 
@@ -233,6 +233,29 @@ with *Skip certificate check*, and *UDP relay* for UDP traffic through the proxy
 Server and port (3128). *Use this proxy server for all protocols* is on by default; turn it
 off to set separate **HTTPS** and **FTP** proxy servers (empty → the HTTP proxy is used).
 Proxy credentials and *TLS to proxy (HTTPS proxy)* are optional.
+
+### Hysteria2
+
+A Hysteria2 server: a fast proxy protocol over QUIC (UDP) that keeps its speed on lossy and
+distant links, where TCP proxies slow down. It is popular with self-hosted servers and with
+providers that hand out `hy2://` links. It needs UDP to pass: where the ISP cuts or throttles
+UDP, pick another outbound (OpenVPN over TCP, an HTTP or SOCKS5 proxy).
+
+| Field | Meaning |
+|---|---|
+| Paste link | A `hysteria2://` or `hy2://` link; **Fill** puts its server, port (or port range), password, SNI, obfuscation and *insecure* into the fields, and its name into an empty ID. The link itself is not stored |
+| Server, Port | Default port 443 |
+| Port range for hopping | Optional, `20000-30000` or `443,20000-30000`: the client changes the port within the range every *Hop every* seconds (empty: 30), past blocks of one port. The server must listen on the whole range (usually a DNAT rule on it). Overrides the port |
+| Password | The password (or `user:password`) set on the server |
+| Obfuscation (Salamander) | On when the server has `obfs: salamander`; then its password. It hides that the packets are QUIC |
+| Server name, SNI | Empty: the server name. Set it for a server given by IP address or one that serves another name |
+| Skip certificate check | For a self-signed certificate (`insecure=1` in a link) |
+| Upload, Download, Mbit/s | Empty: the BBR congestion control finds the speed. Given: Hysteria2 sends at that speed whatever the losses (Brutal); set them near the real speed of your link, too high hurts |
+
+The state check is a QUIC handshake with the server (with the Salamander password when
+obfuscation is on, on the first port of a range); the password is first checked by mihomo
+when traffic goes through. UDP traffic is relayed too. A wrong password shows as connection
+errors in the [connection log](#connection-log) while the state stays good.
 
 ### OpenVPN
 

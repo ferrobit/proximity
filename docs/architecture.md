@@ -117,6 +117,7 @@ it:
 | HOST, interface + gateway | `direct` + `routing-mark` | own table with `default via <gateway> dev <interface>` |
 | SOCKS5 | `socks5` | user/password, TLS, `skip-cert-verify`, UDP |
 | HTTP | `http` | one server for all protocols, or extra proxies `<ID>~https` / `<ID>~ftp` selected by destination port 443 / 21 |
+| Hysteria2 | `hysteria2` | `password`, `udp: true`, `alpn: [h3]`; `ports` + `hop-interval` (port hopping), `up` / `down` as `N Mbps` (none: BBR), `obfs: salamander` + `obfs-password`, `sni`, `skip-cert-verify` |
 | OpenVPN | `direct` + `routing-mark` | traffic is routed by mark into the tunnel's table |
 | AmneziaWG | `direct` + `routing-mark` | same as OpenVPN |
 | Static Sites | `http` to `127.0.0.1:<random port>` | user `static<slot>`, a random password per start; see below |
@@ -343,6 +344,7 @@ stands first in the list.
 |---|---|
 | HOST | TCP connection to *Probe target* (Settings, default `1.1.1.1:443`) through the same path mihomo uses; after *Connection attempts* failures → `failed`, but checks continue every *Restore after* seconds and it returns to `up` |
 | SOCKS5 / HTTP | TCP connection to the proxy server; same *Connection attempts* rule as HOST |
+| Hysteria2 | QUIC handshake (TLS 1.3, ALPN `h3`, certificate not checked) with the server on its port or the first port of the range, packets wrapped in Salamander when obfuscation is on (`tools.Salamander`); the password is not checked; same *Connection attempts* rule as HOST |
 | OpenVPN | `ping` of the VPN gateway through the tunnel interface |
 | AmneziaWG | TCP connection to the monitoring *Check target* through the tunnel |
 
@@ -575,7 +577,7 @@ The page Tools tests names and addresses through the real router:
   can lag behind a reload, so a connection seen in `/connections` also counts, and a
   connection closed without a line is an error. The matched rule is mapped to its route by
   the first rule of `GET /rules` with the same text and the origins of the generated rules.
-- **Proxies.** A SOCKS5 or HTTP server (mihomo among them) may answer before it reaches
+- **Proxies.** A SOCKS5, HTTP or Hysteria2 server (mihomo among them) may answer before it reaches
   the target; the test keeps such a connection open for 5 seconds and reports an error
   when the far side closes it (a mihomo exit retries a refused dial for about 3 seconds).
 - **DNS of an outbound** — `router.Resolvers` gives `server#exit` for every outbound; the

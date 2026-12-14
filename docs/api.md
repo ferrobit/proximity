@@ -115,9 +115,17 @@ Outbound object (fields depend on `type`):
 | `host` | `host: {mode: "default" \| "interface", interface, gateway}` |
 | `socks5` | `socks5: {server, port, username, password, tls, skip_cert_verify, udp}` |
 | `http` | `http: {server, port, single, https_server, https_port, ftp_server, ftp_port, username, password, tls, skip_cert_verify}` |
+| `hysteria2` | `hysteria2: {server, port, ports, hop_interval, password, obfs: "" \| "salamander", obfs_password, sni, skip_cert_verify, up, down}` |
 | `openvpn` | `openvpn: {config, username, password, otp_key, otp_mode: "challenge" \| "append", key_password, use_dns, use_routes}` |
 | `amneziawg` | `amneziawg: {config, use_dns, use_routes}` |
 | `static` | `static: {sites: [{hosts: [...], files: [{path, type, status, hash, size}]}]}` |
+
+Hysteria2: `ports` is optional port hopping (`20000-30000`, `443,20000-30000`; spaces are
+dropped), it overrides `port` and its first port is taken when `port` is 0; `hop_interval`
+is 5…3600 seconds (0: 30, mihomo's default; dropped without `ports`). `password` is required,
+`obfs_password` too with `obfs: "salamander"` (dropped without it). `up` and `down` are
+Mbit/s, 0…100000 (0: not set, BBR). Like other passwords, `password` and `obfs_password`
+are empty for users below administrator.
 
 A static site has hosts (`example.com`, `*.example.com`, `*`; a URL or a port is cut off)
 and files: `path` (`/…` or `*` for every other path), `type` (empty: by the extension),

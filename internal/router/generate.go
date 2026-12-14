@@ -469,6 +469,8 @@ func (state *buildState) buildProxies(options Options) {
 			setCredentials(proxy, options.Username, options.Password, options.TLS,
 				options.SkipCertVerify)
 			state.buildSplit(outbound, proxy)
+		case config.TypeHysteria2:
+			buildHysteria2(outbound.Hysteria2, proxy)
 		case config.TypeStatic:
 			proxy["type"], proxy["server"], proxy["port"] = "http", listenLocal, options.StaticPort
 			setCredentials(proxy, sites.Username(outbound.Slot), options.StaticSecret, false, false)
@@ -477,6 +479,34 @@ func (state *buildState) buildProxies(options Options) {
 			proxy["routing-mark"] = link.Table(outbound.Slot)
 		}
 		state.document.Proxies = append(state.document.Proxies, proxy)
+	}
+}
+
+// NOTE: Without up and down mihomo uses BBR; with them, the Brutal congestion control of
+// Hysteria2 at those speeds. ports (port hopping) overrides port.
+func buildHysteria2(options *config.Hysteria2Options, proxy map[string]any) {
+	proxy["type"], proxy["server"], proxy["port"] = "hysteria2", options.Server, options.Port
+	proxy["password"], proxy["udp"], proxy["alpn"] = options.Password, true, []string{"h3"}
+	if options.Ports != "" {
+		proxy["ports"] = options.Ports
+	}
+	if options.Ports != "" && options.HopInterval != 0 {
+		proxy["hop-interval"] = options.HopInterval
+	}
+	if options.Up != 0 {
+		proxy["up"] = fmt.Sprintf("%v Mbps", options.Up)
+	}
+	if options.Down != 0 {
+		proxy["down"] = fmt.Sprintf("%v Mbps", options.Down)
+	}
+	if options.Obfs != "" {
+		proxy["obfs"], proxy["obfs-password"] = options.Obfs, options.ObfsPassword
+	}
+	if options.SNI != "" {
+		proxy["sni"] = options.SNI
+	}
+	if options.SkipCertVerify {
+		proxy["skip-cert-verify"] = true
 	}
 }
 

@@ -108,6 +108,9 @@ func redact(outbound config.Outbound) config.Outbound {
 	if outbound.HTTP != nil {
 		outbound.HTTP.Password = ""
 	}
+	if outbound.Hysteria2 != nil {
+		outbound.Hysteria2.Password, outbound.Hysteria2.ObfsPassword = "", ""
+	}
 	if outbound.OpenVPN != nil {
 		outbound.OpenVPN.Config, outbound.OpenVPN.Password = "", ""
 		outbound.OpenVPN.OTPKey, outbound.OpenVPN.KeyPassword = "", ""

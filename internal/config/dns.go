@@ -224,6 +224,8 @@ func (outbound *Outbound) Hosts() []string {
 		if result = append(result, outbound.HTTP.Server); outbound.IsSplit() {
 			result = append(result, outbound.HTTP.HTTPSServer, outbound.HTTP.FTPServer)
 		}
+	case TypeHysteria2:
+		result = append(result, outbound.Hysteria2.Server)
 	case TypeOpenVPN:
 		result = OpenVPNHosts(outbound.OpenVPN.Config)
 	case TypeAmneziaWG:

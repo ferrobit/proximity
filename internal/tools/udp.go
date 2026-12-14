@@ -328,7 +328,13 @@ func Handshake(ctx context.Context, packetFunc DialFunc, target string) error {
 	if err != nil {
 		return fmt.Errorf("cannot parse %q as target: %w", target, err)
 	}
-	_, closeFunc, err := dialQUIC(ctx, packetFunc, target, &tls.Config{ServerName: host,
+	return HandshakeAs(ctx, packetFunc, target, host)
+}
+
+// HandshakeAs is Handshake with the server name given apart from the target, which may be an
+// address.
+func HandshakeAs(ctx context.Context, packetFunc DialFunc, target string, name string) error {
+	_, closeFunc, err := dialQUIC(ctx, packetFunc, target, &tls.Config{ServerName: name,
 		InsecureSkipVerify: true, NextProtos: []string{"h3"}, MinVersion: tls.VersionTLS13})
 	defer closeFunc()
 	return err

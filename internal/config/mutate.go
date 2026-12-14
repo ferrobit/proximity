@@ -590,6 +590,10 @@ func (outbound Outbound) Clone() Outbound {
 		proxy := *outbound.HTTP
 		outbound.HTTP = &proxy
 	}
+	if outbound.Hysteria2 != nil {
+		options := *outbound.Hysteria2
+		outbound.Hysteria2 = &options
+	}
 	if outbound.OpenVPN != nil {
 		options := *outbound.OpenVPN
 		outbound.OpenVPN = &options

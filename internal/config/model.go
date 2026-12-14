@@ -83,6 +83,20 @@ type HTTPOptions struct {
 	SkipCertVerify bool   `json:"skip_cert_verify"`
 }
 
+type Hysteria2Options struct {
+	Server         string `json:"server"`
+	Port           int    `json:"port"`
+	Ports          string `json:"ports"`
+	HopInterval    int    `json:"hop_interval"`
+	Password       string `json:"password"`
+	Obfs           string `json:"obfs"`
+	ObfsPassword   string `json:"obfs_password"`
+	SNI            string `json:"sni"`
+	SkipCertVerify bool   `json:"skip_cert_verify"`
+	Up             int    `json:"up"`
+	Down           int    `json:"down"`
+}
+
 type OpenVPNOptions struct {
 	Config      string `json:"config"`
 	Username    string `json:"username"`
@@ -129,6 +143,7 @@ type Outbound struct {
 	Host             *HostOptions      `json:"host,omitempty"`
 	Socks5           *Socks5Options    `json:"socks5,omitempty"`
 	HTTP             *HTTPOptions      `json:"http,omitempty"`
+	Hysteria2        *Hysteria2Options `json:"hysteria2,omitempty"`
 	OpenVPN          *OpenVPNOptions   `json:"openvpn,omitempty"`
 	AmneziaWG        *AmneziaWGOptions `json:"amneziawg,omitempty"`
 	Static           *StaticOptions    `json:"static,omitempty"`
@@ -179,6 +194,7 @@ const (
 	TypeHost      = "host"
 	TypeSocks5    = "socks5"
 	TypeHTTP      = "http"
+	TypeHysteria2 = "hysteria2"
 	TypeOpenVPN   = "openvpn"
 	TypeAmneziaWG = "amneziawg"
 	TypeStatic    = "static"
@@ -200,6 +216,8 @@ const (
 	HostDefault   = "default"
 	HostInterface = "interface"
 )
+
+const ObfsSalamander = "salamander"
 
 const (
 	OTPChallenge = "challenge"
@@ -238,9 +256,12 @@ const defaultTimeTolerance = 1
 const defaultTimeInterval = 60 * 60
 const defaultTimeWait = 60
 const maxTimeServers = 10
+const maxHopInterval = 3600
+const minHopInterval = 5
+const maxBandwidth = 100000
 
 var typeLabels = map[string]string{TypeHost: "HOST", TypeSocks5: "SOCKS5", TypeHTTP: "HTTP",
-	TypeOpenVPN: "OpenVPN", TypeAmneziaWG: "AmneziaWG", TypeStatic: "Static"}
+	TypeHysteria2: "Hysteria2", TypeOpenVPN: "OpenVPN", TypeAmneziaWG: "AmneziaWG", TypeStatic: "Static"}
 var reservedTargets = []string{TargetDirect, TargetReject, "REJECT-DROP", "PASS", "COMPATIBLE",
 	"GLOBAL"}
 var logLevels = []string{"silent", "error", "warning", "info", "debug"}
@@ -249,6 +270,7 @@ var identifierPattern = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9 _.-]{0,46}[A
 var userPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{0,31}$`)
 var hostPattern = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$`)
 var interfacePattern = regexp.MustCompile(`^[A-Za-z0-9_.@-]{1,15}$`)
+var portsPattern = regexp.MustCompile(`^[0-9]+(-[0-9]+)?(,[0-9]+(-[0-9]+)?)*$`)
 
 func Default() Config {
 	return Config{Version: currentVersion, Settings: Settings{MixedPort: 7899, BindAddress: "*",
@@ -468,6 +490,14 @@ func (outbound *Outbound) normalize() {
 	} else if outbound.HTTP == nil {
 		outbound.HTTP = &HTTPOptions{}
 	}
+	if outbound.Type != TypeHysteria2 {
+		outbound.Hysteria2 = nil
+	} else if outbound.Hysteria2 == nil {
+		outbound.Hysteria2 = &Hysteria2Options{}
+	}
+	if outbound.Hysteria2 != nil {
+		outbound.Hysteria2.normalize()
+	}
 	if outbound.Type != TypeOpenVPN {
 		outbound.OpenVPN = nil
 	} else if outbound.OpenVPN == nil {
@@ -510,6 +540,12 @@ func (outbound *Outbound) IsTunnel() bool {
 	return outbound.Type == TypeOpenVPN || outbound.Type == TypeAmneziaWG
 }
 
+// NOTE: A far proxy server may accept a connection before it reaches the target.
+func (outbound *Outbound) IsProxy() bool {
+	return outbound.Type == TypeSocks5 || outbound.Type == TypeHTTP ||
+		outbound.Type == TypeHysteria2
+}
+
 func (outbound *Outbound) UsesRoutes() bool {
 	return (outbound.OpenVPN != nil && outbound.OpenVPN.UseRoutes) ||
 		(outbound.AmneziaWG != nil && outbound.AmneziaWG.UseRoutes)
@@ -539,6 +575,8 @@ func (outbound *Outbound) validate() error {
 		return validateServer(outbound.Socks5.Server, outbound.Socks5.Port)
 	case TypeHTTP:
 		return outbound.HTTP.validate()
+	case TypeHysteria2:
+		return outbound.Hysteria2.validate()
 	case TypeOpenVPN:
 		if err := outbound.OpenVPN.validate(); err != nil {
 			return err
@@ -589,6 +627,77 @@ func (proxy *HTTPOptions) validate() error {
 		}
 	}
 	return nil
+}
+
+// NOTE: With a port range (port hopping) mihomo ignores port, but still wants it: the first port
+// of the range stands there when none is given.
+func (proxy *Hysteria2Options) normalize() {
+	proxy.Server, proxy.SNI = strings.TrimSpace(proxy.Server), strings.TrimSpace(proxy.SNI)
+	proxy.Ports = strings.NewReplacer(" ", "", "\t", "").Replace(proxy.Ports)
+	proxy.Obfs = strings.ToLower(strings.TrimSpace(proxy.Obfs))
+	if proxy.Obfs == "" {
+		proxy.ObfsPassword = ""
+	}
+	if proxy.Ports == "" {
+		proxy.HopInterval = 0
+	} else if ranges, err := parsePorts(proxy.Ports); err == nil && proxy.Port == 0 {
+		proxy.Port = ranges[0][0]
+	}
+}
+
+func (proxy *Hysteria2Options) validate() error {
+	if proxy.Ports != "" {
+		if _, err := parsePorts(proxy.Ports); err != nil {
+			return err
+		}
+	}
+	if err := validateServer(proxy.Server, proxy.Port); err != nil {
+		return err
+	} else if proxy.Password == "" {
+		return errors.New("Hysteria2 password does not exist")
+	} else if proxy.Obfs != "" && proxy.Obfs != ObfsSalamander {
+		return fmt.Errorf("unexpected obfuscation '%v'", proxy.Obfs)
+	} else if proxy.Obfs != "" && proxy.ObfsPassword == "" {
+		return errors.New("obfuscation password does not exist")
+	} else if proxy.SNI != "" && !hostPattern.MatchString(proxy.SNI) {
+		return fmt.Errorf("invalid server name '%v'", proxy.SNI)
+	} else if err = validateRange("upload speed", proxy.Up, 0, maxBandwidth); err != nil {
+		return err
+	} else if err = validateRange("download speed", proxy.Down, 0, maxBandwidth); err != nil {
+		return err
+	} else if proxy.HopInterval != 0 {
+		return validateRange("hop interval", proxy.HopInterval, minHopInterval, maxHopInterval)
+	}
+	return nil
+}
+
+// NOTE: A port list of Hysteria2: "443", "20000-30000", "443,20000-30000".
+func parsePorts(text string) ([][2]int, error) {
+	if !portsPattern.MatchString(text) {
+		return nil, fmt.Errorf("invalid port range '%v'", text)
+	}
+	result := [][2]int{}
+	for item := range strings.SplitSeq(text, ",") {
+		low, high, found := strings.Cut(item, "-")
+		if !found {
+			high = low
+		}
+		first, _ := strconv.Atoi(low)
+		last, _ := strconv.Atoi(high)
+		if first < 1 || last > 65535 || first > last {
+			return nil, fmt.Errorf("invalid port range '%v'", text)
+		}
+		result = append(result, [2]int{first, last})
+	}
+	return result, nil
+}
+
+// FirstPort is the port a check of the server knocks at: the first of the range, if any.
+func (proxy *Hysteria2Options) FirstPort() int {
+	if ranges, err := parsePorts(proxy.Ports); err == nil {
+		return ranges[0][0]
+	}
+	return proxy.Port
 }
 
 // NOTE: The DNS servers of a tunnel are used unless switched off: an outbound added through

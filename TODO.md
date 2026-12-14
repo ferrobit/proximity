@@ -1,5 +1,34 @@
 # TODO
 
+## Hysteria2
+
+- [ ] **Stand `hysteria2`: a real server in the Docker image**
+  - Checked on 2026-12-13 only by unit tests (generated mihomo map, a local QUIC server with
+    and without Salamander for the state check). Not checked: mihomo 1.19.34 with the map
+    against a real `apernet/hysteria` server (TCP and UDP through it, port hopping, BBR vs
+    `up`/`down`, `sni`, `skip-cert-verify`), the dialog picture. A stand in
+    `scripts/stands/hysteria2/`: server with password, a second one with Salamander, curl
+    through the proxy port, a wrong password, a stopped server.
+- [ ] **Hysteria2 state check does not test the password**
+  - The check is a QUIC handshake (the password is asked after it, over HTTP/3): a wrong
+    password keeps the state `up` and only connection errors show it. Test it through the
+    probe listener of mihomo (`router.Describe(...).Probe`) or send the Hysteria2 auth
+    request (`POST /auth`, `Hysteria-Auth`, answer 233) over HTTP/3 ourselves.
+- [ ] **Picture `outbound-hysteria2.png`**
+  - The user guide section *Hysteria2* has no picture; the add menu has seven types.
+- [x] **Hysteria2 outbound**
+  - Done 2026-12-13: new outbound type `hysteria2` (UI *Hysteria2*), a plain mihomo proxy
+    (`type: hysteria2`, `udp: true`, `alpn: [h3]`): server, port, port hopping (`ports`,
+    `hop_interval`), password, Salamander obfuscation, SNI, skip certificate check, up/down
+    Mbit/s (none: BBR). Passwords are redacted below administrator and masked in reports.
+    The state check is a QUIC handshake with the server, wrapped in Salamander when on
+    (`tools.Salamander`, BLAKE2b from `golang.org/x/crypto`, now a direct dependency). The
+    dialog fills the fields from a `hysteria2://` / `hy2://` link (`web/src/hysteria2.js`).
+    Docs: user guide *Hysteria2*, API, concepts, architecture, README. Tests:
+    `TestAddOutbound_Hysteria2`, `TestGenerate_Hysteria2`, `TestManager_Hysteria2`,
+    `TestSalamander_*`, `TestRedact_Hysteria2`, `TestMaskConfig_Secrets`,
+    `web/src/hysteria2.test.js`.
+
 ## Static sites
 
 - [ ] **Stand `static`: Static Sites in the Docker image**
@@ -8,7 +37,7 @@
     connection map, a backup of a few MB through the UI. A stand in `scripts/stands/static/`
     with curl through the proxy port and through capture, HTTP and HTTPS with the CA.
 - [ ] **Retake `outbound-add-menu.png`, add `outbound-static.png`**
-  - The menu has six types now; the user guide section *Static Sites* has no picture yet.
+  - The menu has seven types now; the user guide section *Static Sites* has no picture yet.
 - [ ] **DNS exit pointing to a Static Sites outbound**
   - Accepted by the validation, but the local web server cannot answer DNS: hide it from the
     exit lists (`exitOptions`) and refuse it in `checkExit`.

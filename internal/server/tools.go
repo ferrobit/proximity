@@ -295,7 +295,7 @@ func readableRule(text string) string {
 
 func settleProxy(outbound config.Outbound, wait time.Duration) func([]string) time.Duration {
 	return func([]string) time.Duration {
-		if outbound.Type == config.TypeSocks5 || outbound.Type == config.TypeHTTP {
+		if outbound.IsProxy() {
 			return wait
 		}
 		return 0
@@ -507,8 +507,7 @@ func (server *Server) settleFor(snapshot config.Config,
 		}
 		owner := router.Owner(chain[len(chain)-1])
 		for _, outbound := range snapshot.Outbounds {
-			if outbound.ID == owner && (outbound.Type == config.TypeSocks5 ||
-				outbound.Type == config.TypeHTTP) {
+			if outbound.ID == owner && outbound.IsProxy() {
 				return wait
 			}
 		}

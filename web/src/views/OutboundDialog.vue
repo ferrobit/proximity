@@ -85,6 +85,65 @@
               <a-col :span="12"><a-form-item label="Skip certificate check"><a-switch v-model:checked="form.http.skip_cert_verify" :disabled="!form.http.tls" /></a-form-item></a-col>
             </a-row>
           </template>
+          <template v-else-if="kind === 'hysteria2'">
+            <a-form-item label="Paste link (optional)" extra="A hysteria2:// or hy2:// link from the server or the provider fills the fields below">
+              <a-row :gutter="8">
+                <a-col :span="19"><a-input v-model:value="link" placeholder="hy2://password@host:443/?sni=…#name" autocomplete="off" @press-enter.prevent="applyLink" /></a-col>
+                <a-col :span="5"><a-button block :disabled="!link.trim()" @click="applyLink"><template #icon><ImportOutlined /></template>Fill</a-button></a-col>
+              </a-row>
+            </a-form-item>
+            <a-row :gutter="16">
+              <a-col :span="16"><a-form-item label="Server" :name="['hysteria2', 'server']" :rules="serverRules"><a-input v-model:value="form.hysteria2.server" placeholder="IP address or hostname" /></a-form-item></a-col>
+              <a-col :span="8"><a-form-item label="Port" :name="['hysteria2', 'port']" :rules="portRules"><a-input-number v-model:value="form.hysteria2.port" style="width: 100%" /></a-form-item></a-col>
+              <a-col :span="16">
+                <a-form-item label="Port range for hopping (optional)" :name="['hysteria2', 'ports']" :rules="[{ pattern: portsPattern, message: 'Ports and ranges: 443,20000-30000' }]"
+                  extra="The client changes the port now and then within the range, past blocks of one port. Overrides the port">
+                  <a-input v-model:value="form.hysteria2.ports" placeholder="20000-30000" />
+                </a-form-item>
+              </a-col>
+              <a-col :span="8">
+                <a-form-item label="Hop every, seconds" :name="['hysteria2', 'hop_interval']" :rules="[{ type: 'number', min: 5, max: 3600, message: '5…3600' }]" extra="Empty: 30">
+                  <a-input-number v-model:value="form.hysteria2.hop_interval" :disabled="!form.hysteria2.ports.trim()" style="width: 100%" />
+                </a-form-item>
+              </a-col>
+              <a-col :span="24">
+                <a-form-item label="Password" :name="['hysteria2', 'password']" :rules="[{ required: true, message: 'Enter password' }]">
+                  <a-input-password v-model:value="form.hysteria2.password" autocomplete="new-password" />
+                </a-form-item>
+              </a-col>
+              <a-col :span="8">
+                <a-form-item label="Obfuscation (Salamander)" tooltip="The server must have the same obfuscation and password: it hides that the traffic is QUIC">
+                  <a-switch :checked="form.hysteria2.obfs === 'salamander'" @change="(on) => { form.hysteria2.obfs = on ? 'salamander' : '' }" />
+                </a-form-item>
+              </a-col>
+              <a-col :span="16">
+                <a-form-item label="Obfuscation password" :name="['hysteria2', 'obfs_password']" :rules="form.hysteria2.obfs ? [{ required: true, message: 'Enter obfuscation password' }] : []">
+                  <a-input-password v-model:value="form.hysteria2.obfs_password" :disabled="!form.hysteria2.obfs" autocomplete="new-password" />
+                </a-form-item>
+              </a-col>
+              <a-col :span="16">
+                <a-form-item label="Server name, SNI (optional)" :name="['hysteria2', 'sni']" :rules="optionalServerRules" extra="Empty: the server hostname">
+                  <a-input v-model:value="form.hysteria2.sni" placeholder="example.com" />
+                </a-form-item>
+              </a-col>
+              <a-col :span="8">
+                <a-form-item label="Skip certificate check" tooltip="For a server with a self-signed certificate"><a-switch v-model:checked="form.hysteria2.skip_cert_verify" /></a-form-item>
+              </a-col>
+              <a-col :span="12">
+                <a-form-item label="Upload, Mbit/s (optional)" :name="['hysteria2', 'up']" :rules="speedRules">
+                  <a-input-number v-model:value="form.hysteria2.up" style="width: 100%" placeholder="Auto" />
+                </a-form-item>
+              </a-col>
+              <a-col :span="12">
+                <a-form-item label="Download, Mbit/s (optional)" :name="['hysteria2', 'down']" :rules="speedRules">
+                  <a-input-number v-model:value="form.hysteria2.down" style="width: 100%" placeholder="Auto" />
+                </a-form-item>
+              </a-col>
+              <a-col :span="24">
+                <a-alert type="info" show-icon message="Empty speeds: the BBR congestion control finds the speed itself. Given speeds: Hysteria2 sends at them whatever the losses, set them close to the real speed of the link." />
+              </a-col>
+            </a-row>
+          </template>
           <template v-else-if="kind === 'openvpn'">
             <a-form-item label="VPN configuration file" :name="['openvpn', 'config']" :rules="[{ required: true, message: 'Upload or paste .ovpn configuration' }]">
               <a-upload :before-upload="readText('openvpn')" :show-upload-list="false" accept=".ovpn,.conf,.txt">
@@ -195,6 +254,7 @@ import { message, Modal } from 'ant-design-vue'
 import { ControlOutlined, GlobalOutlined, HeartOutlined, IdcardOutlined, ImportOutlined, ProfileOutlined, QrcodeOutlined, UploadOutlined } from '@ant-design/icons-vue'
 import { api, id } from '../api'
 import { typeLabels } from '../format'
+import { idFrom, parseHysteria2, portsPattern } from '../hysteria2'
 import { carrierHints, carrierOf, checkServers, exitOptions, serversHint, splitServers } from '../dns'
 import CodeEditor from '../components/CodeEditor.vue'
 import StaticSites from '../components/StaticSites.vue'
@@ -206,7 +266,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['update:open', 'saved'])
 
-const shortLabels = { host: 'HOST', socks5: 'SOCKS5', http: 'HTTP', openvpn: 'OpenVPN', amneziawg: 'AmneziaWG', static: 'Static' }
+const shortLabels = { host: 'HOST', socks5: 'SOCKS5', http: 'HTTP', hysteria2: 'Hysteria2', openvpn: 'OpenVPN', amneziawg: 'AmneziaWG', static: 'Static' }
 const idPattern = /^$|^[A-Za-z0-9]([A-Za-z0-9 _.-]{0,46}[A-Za-z0-9_.-])?$/
 const ipPattern = /^$|^(\d{1,3}\.){3}\d{1,3}$|^[0-9a-fA-F:]+$/
 const hostPattern = /^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$|^[0-9a-fA-F:]+$/
@@ -217,6 +277,7 @@ const otpModes = [
   { value: 'challenge', label: 'Answer the CHALLENGE prompt' },
   { value: 'append', label: 'Append code to the password' }
 ]
+const speedRules = [{ type: 'number', min: 0, max: 100000, message: '0…100000' }]
 const range = (min, max) => [{ required: true, type: 'number', min, max, message: `${min}…${max}` }]
 
 const formRef = ref()
@@ -226,6 +287,7 @@ const busy = ref(false)
 const interfaces = ref([])
 const targets = ref([])
 const form = reactive({})
+const link = ref('')
 
 const tunnel = computed(() => props.kind === 'openvpn' || props.kind === 'amneziawg')
 const authFields = ['username', 'password', 'otp_key', 'otp_mode', 'key_password']
@@ -248,6 +310,7 @@ function defaults(kind) {
     id: '', type: kind, enabled: true, autostart: true, attempts: 3, reconnect_timeout: 10, statistics: true, verbose: false,
     host: { mode: 'default', interface: undefined, gateway: '' },
     socks5: { server: '', port: 1080, username: '', password: '', tls: false, skip_cert_verify: false, udp: true },
+    hysteria2: { server: '', port: 443, ports: '', hop_interval: null, password: '', obfs: '', obfs_password: '', sni: '', skip_cert_verify: false, up: null, down: null },
     http: { server: '', port: 3128, single: true, https_server: '', https_port: 3128, ftp_server: '', ftp_port: 3128, username: '', password: '', tls: false, skip_cert_verify: false },
     openvpn: { config: '', username: '', password: '', otp_key: '', otp_mode: 'challenge', key_password: '', use_dns: true, use_routes: false },
     amneziawg: { config: '', use_dns: true, use_routes: false },
@@ -261,6 +324,7 @@ function defaults(kind) {
 watch(() => props.open, async (opened) => {
   if (!opened) return
   tab.value = 'general'
+  link.value = ''
   const initial = defaults(props.kind)
   const source = props.outbound ? JSON.parse(JSON.stringify(props.outbound)) : {}
   for (const key of Object.keys(initial)) {
@@ -328,6 +392,18 @@ function readCode(file) {
   return false
 }
 
+function applyLink() {
+  try {
+    const { name, options } = parseHysteria2(link.value)
+    Object.assign(form.hysteria2, options, { hop_interval: null, up: options.up || null, down: options.down || null })
+    if (!form.id && idFrom(name) && idPattern.test(idFrom(name))) form.id = idFrom(name)
+    link.value = ''
+    message.success(options.password ? 'Link applied' : 'Link applied; it has no password, enter it')
+  } catch (error) {
+    message.error(error.message)
+  }
+}
+
 function importKey() {
   const text = form.amneziawg.config.trim()
   if (!text.startsWith('vpn://')) {
@@ -368,6 +444,10 @@ async function save() {
         files: site.files.map(({ path, type, status, hash, size }) => ({ path, type, status, hash, size }))
       }))
     }
+  }
+  if (props.kind === 'hysteria2') {
+    const options = body.hysteria2
+    body.hysteria2 = { ...options, ports: options.ports.replace(/\s/g, ''), hop_interval: options.hop_interval || 0, up: options.up || 0, down: options.down || 0 }
   }
   if (props.kind === 'host' && body.host.mode !== 'interface') {
     body.host = { ...body.host, mode: 'default', interface: '', gateway: '' }

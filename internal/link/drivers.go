@@ -2,6 +2,7 @@ package link
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -18,6 +19,7 @@ import (
 	"time"
 
 	"proximity/internal/config"
+	"proximity/internal/tools"
 	"proximity/internal/wgconf"
 )
 
@@ -41,6 +43,13 @@ type proxyDriver struct {
 	runner *runner
 	target string
 	bypass int
+}
+
+type hysteriaDriver struct {
+	runner  *runner
+	options config.Hysteria2Options
+	target  string
+	bypass  int
 }
 
 type amneziaDriver struct {
@@ -77,6 +86,10 @@ func makeDriver(runner *runner) driver {
 	case config.TypeHTTP:
 		return &proxyDriver{runner: runner, bypass: runner.bypass,
 			target: net.JoinHostPort(outbound.HTTP.Server, strconv.Itoa(outbound.HTTP.Port))}
+	case config.TypeHysteria2:
+		options := *outbound.Hysteria2
+		return &hysteriaDriver{runner: runner, options: options, bypass: runner.bypass,
+			target: net.JoinHostPort(options.Server, strconv.Itoa(options.FirstPort()))}
 	case config.TypeStatic:
 		return &proxyDriver{runner: runner, bypass: runner.bypass,
 			target: runner.manager.options.Static}
@@ -168,6 +181,54 @@ func (driver *proxyDriver) stop() {
 }
 
 func (driver *proxyDriver) dispose() {
+}
+
+func (driver *hysteriaDriver) start(_ context.Context) error {
+	driver.runner.debugf("Hysteria2 server '%v'", driver.target)
+	return nil
+}
+
+// NOTE: Hysteria2 is QUIC over UDP and a TCP connect tells nothing: a QUIC handshake with the
+// server (HTTP/3, the certificate is not checked) tells that it answers, with the password of
+// Salamander when the server obfuscates. The password of Hysteria2 is asked after it, by mihomo.
+func (driver *hysteriaDriver) check(ctx context.Context, timeout time.Duration) (time.Duration,
+	error) {
+	driver.runner.debugf("checking QUIC handshake with Hysteria2 server '%v'", driver.target)
+	address, err := driver.runner.manager.ResolveTarget(ctx, driver.target)
+	if err != nil {
+		return 0, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	options := driver.options
+	packet := func(ctx context.Context, target string) (net.Conn, error) {
+		dialer := net.Dialer{Control: markControl(driver.bypass)}
+		connection, err := dialer.DialContext(ctx, "udp", target)
+		if err != nil || options.Obfs == "" {
+			return connection, err
+		}
+		return tools.Salamander(connection, options.ObfsPassword), nil
+	}
+	started := time.Now()
+	if err = tools.HandshakeAs(ctx, packet, address, cmp.Or(options.SNI,
+		options.Server)); err != nil {
+		return 0, fmt.Errorf("failed to check '%v': %w", driver.target, err)
+	}
+	return time.Since(started), nil
+}
+
+func (driver *hysteriaDriver) exited() <-chan error {
+	return nil
+}
+
+func (driver *hysteriaDriver) describe(status *Status) {
+	status.Gateway = driver.target
+}
+
+func (driver *hysteriaDriver) stop() {
+}
+
+func (driver *hysteriaDriver) dispose() {
 }
 
 func (driver *amneziaDriver) start(ctx context.Context) error {

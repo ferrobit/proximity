@@ -971,3 +971,27 @@ func TestGenerate_Static(t *testing.T) {
 	require.Equal(t, []string{"DOMAIN-SUFFIX,stub.test,Static 1", "MATCH,DIRECT"}, result.Rules)
 	require.Equal(t, []link.PingRule{{Allow: true}}, Ping(snapshot, nil, nil))
 }
+
+func TestGenerate_Hysteria2(t *testing.T) {
+	snapshot := config.Default()
+	_, err := snapshot.AddOutbound(config.Outbound{Type: config.TypeHysteria2, Enabled: true,
+		Hysteria2: &config.Hysteria2Options{Server: "hy.test", Port: 443, Password: "secret"}})
+	require.NoError(t, err)
+	_, err = snapshot.AddOutbound(config.Outbound{Type: config.TypeHysteria2, Enabled: true,
+		Hysteria2: &config.Hysteria2Options{Server: "192.0.2.7", Ports: "443,20000-30000",
+			HopInterval: 15, Password: "secret", Obfs: "salamander", ObfsPassword: "mask",
+			SNI: "cdn.test", SkipCertVerify: true, Up: 30, Down: 200}})
+	require.NoError(t, err)
+	data, warnings, err := Generate(snapshot, nil, Options{Socket: "socket"})
+	require.NoError(t, err)
+	require.Empty(t, warnings)
+	result := document{}
+	require.NoError(t, json.Unmarshal(data, &result))
+	require.Equal(t, []map[string]any{{"name": "Hysteria2 1", "type": "hysteria2",
+		"server": "hy.test", "port": 443.0, "password": "secret", "udp": true,
+		"alpn": []any{"h3"}}, {"name": "Hysteria2 2", "type": "hysteria2",
+		"server": "192.0.2.7", "port": 443.0, "ports": "443,20000-30000", "hop-interval": 15.0,
+		"password": "secret", "udp": true, "alpn": []any{"h3"}, "up": "30 Mbps",
+		"down": "200 Mbps", "obfs": "salamander", "obfs-password": "mask", "sni": "cdn.test",
+		"skip-cert-verify": true}}, result.Proxies)
+}

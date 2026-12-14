@@ -32,8 +32,8 @@ export function duration(seconds) {
   return `${minutes}m ${seconds % 60}s`
 }
 
-export const typeLabels = { host: 'HOST Network', socks5: 'SOCKS5 Proxy', http: 'HTTP Proxy', openvpn: 'OpenVPN', amneziawg: 'AmneziaWG', static: 'Static Sites' }
-export const typeColors = { host: 'blue', socks5: 'purple', http: 'geekblue', openvpn: 'orange', amneziawg: 'magenta', static: 'cyan' }
+export const typeLabels = { host: 'HOST Network', socks5: 'SOCKS5 Proxy', http: 'HTTP Proxy', hysteria2: 'Hysteria2', openvpn: 'OpenVPN', amneziawg: 'AmneziaWG', static: 'Static Sites' }
+export const typeColors = { host: 'blue', socks5: 'purple', http: 'geekblue', hysteria2: 'volcano', openvpn: 'orange', amneziawg: 'magenta', static: 'cyan' }
 export const inboundLabels = { socks5: 'SOCKS5', openvpn: 'OpenVPN' }
 export const inboundColors = { socks5: 'purple', openvpn: 'orange' }
 export const stateLabels = { up: 'good', connecting: 'connecting', reconnecting: 'reconnecting', down: 'down', failed: 'failed', disabled: 'disabled', stopped: 'stopped' }

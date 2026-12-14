@@ -227,12 +227,25 @@ func TestLoginGuard_Lockout(t *testing.T) {
 	}
 }
 
+func TestRedact_Hysteria2(t *testing.T) {
+	source := config.Outbound{ID: "hy", Type: config.TypeHysteria2,
+		Hysteria2: &config.Hysteria2Options{Server: "hy.test", Port: 443, Password: "secret",
+			Obfs: config.ObfsSalamander, ObfsPassword: "mask"}}
+	result := redact(source)
+	require.Equal(t, config.Hysteria2Options{Server: "hy.test", Port: 443,
+		Obfs: config.ObfsSalamander}, *result.Hysteria2)
+	require.Equal(t, "secret", source.Hysteria2.Password)
+	require.Equal(t, "mask", source.Hysteria2.ObfsPassword)
+}
+
 func TestMaskConfig_Secrets(t *testing.T) {
 	source := config.Config{Secret: "session-secret",
 		Users: []config.User{{Name: "admin", PasswordHash: "hash-value"}},
 		Outbounds: []config.Outbound{{ID: "socks", Type: config.TypeSocks5,
 			Socks5: &config.Socks5Options{Username: "alice", Password: "socks-password"}},
 			{ID: "http", Type: config.TypeHTTP, HTTP: &config.HTTPOptions{Password: "http-password"}},
+			{ID: "hy", Type: config.TypeHysteria2, Hysteria2: &config.Hysteria2Options{
+				Password: "hy-password", ObfsPassword: "obfs-password"}},
 			{ID: "vpn", Type: config.TypeOpenVPN, OpenVPN: &config.OpenVPNOptions{
 				Config: "remote vpn.test 1194\n<ca>\nCA-DATA\n</ca>\n<key>\nKEY-DATA\n</key>\n" +
 					"<a>\nx\n</b>\n", Password: "vpn-password", OTPKey: "otp-secret"}},
@@ -251,17 +264,17 @@ func TestMaskConfig_Secrets(t *testing.T) {
 	require.Equal(t, "bob-password", source.Inbounds[0].Users[0].Password)
 	data := string(marshalReport(result))
 	for _, secret := range []string{"session-secret", "hash-value", "alice", "socks-password",
-		"http-password", "CA-DATA", "KEY-DATA", "vpn-password", "otp-secret", "PRIVATE",
+		"http-password", "hy-password", "obfs-password", "CA-DATA", "KEY-DATA", "vpn-password", "otp-secret", "PRIVATE",
 		"SHARED", "bob-password", "tls-key", "ca-key", "server-key", "client-key", "crypt-key",
 		"inbound-otp", "old"} {
 		require.NotContains(t, data, secret)
 	}
 	require.Equal(t, "remote vpn.test 1194\n<ca>\n<redacted>\n</ca>\n<key>\n<redacted>\n</key>\n"+
-		"<a>\nx\n</b>\n", result.Outbounds[2].OpenVPN.Config)
+		"<a>\nx\n</b>\n", result.Outbounds[3].OpenVPN.Config)
 	require.Equal(t, "[Interface]\nPrivateKey = <redacted>\nAddress = 10.0.0.2/32\n[Peer]\n"+
-		"presharedkey=<redacted>\nEndpoint = 192.0.2.1:51820\n", result.Outbounds[3].AmneziaWG.Config)
+		"presharedkey=<redacted>\nEndpoint = 192.0.2.1:51820\n", result.Outbounds[4].AmneziaWG.Config)
 	require.Equal(t, "", result.Outbounds[1].HTTP.Username)
-	require.Equal(t, "", result.Outbounds[2].OpenVPN.KeyPassword)
+	require.Equal(t, "", result.Outbounds[3].OpenVPN.KeyPassword)
 	require.Equal(t, "admin", result.Users[0].Name)
 	require.Equal(t, "bob", result.Inbounds[0].Users[0].Name)
 	require.Empty(t, result.Endpoints)
