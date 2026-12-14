@@ -238,6 +238,22 @@ func TestRedact_Hysteria2(t *testing.T) {
 	require.Equal(t, "mask", source.Hysteria2.ObfsPassword)
 }
 
+func TestRedact_SSH(t *testing.T) {
+	source := config.Outbound{ID: "ssh", Type: config.TypeSSH, SSH: &config.SSHOptions{
+		Server: "vps.test", Port: 22, Username: "root", Password: "ssh-password", PrivateKey: "KEY",
+		PrivateKeyPassphrase: "phrase", HostKey: "ssh-ed25519 AAAA"}}
+	result := redact(source)
+	require.Equal(t, config.SSHOptions{Server: "vps.test", Port: 22, Username: "root",
+		HostKey: "ssh-ed25519 AAAA"}, *result.SSH)
+	require.Equal(t, "KEY", source.SSH.PrivateKey)
+	masked := maskOutbound(source)
+	data := string(marshalReport(config.Config{Outbounds: []config.Outbound{masked}}))
+	for _, secret := range []string{"root", "ssh-password", "KEY", "phrase"} {
+		require.NotContains(t, data, `"`+secret+`"`)
+	}
+	require.Contains(t, data, "ssh-ed25519 AAAA")
+}
+
 func TestMaskConfig_Secrets(t *testing.T) {
 	source := config.Config{Secret: "session-secret",
 		Users: []config.User{{Name: "admin", PasswordHash: "hash-value"}},

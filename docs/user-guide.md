@@ -173,7 +173,7 @@ A stopped or failed outbound keeps its state after a container restart: it is no
 again until **Start** or **Restart** is pressed (or its settings change, for a failed one).
 The log is kept too, so the reason of the last failure stays visible.
 
-**Add outbound** opens a menu with the seven types:
+**Add outbound** opens a menu with the eight types:
 
 ![Add outbound menu](images/outbound-add-menu.png)
 
@@ -256,6 +256,25 @@ The state check is a QUIC handshake with the server (with the Salamander passwor
 obfuscation is on, on the first port of a range); the password is first checked by mihomo
 when traffic goes through. UDP traffic is relayed too. A wrong password shows as connection
 errors in the [connection log](#connection-log) while the state stays good.
+
+### SSH
+
+Any server you can log in to with SSH becomes an exit: a VPS you already rent, a machine at
+home or at work. Nothing has to be installed or set up there, `sshd` is enough (it must allow
+TCP forwarding, `AllowTcpForwarding yes`, the default). SSH carries TCP only: UDP (QUIC,
+games, voice calls) does not go through it, and the speed is moderate because all
+connections share one encrypted TCP connection.
+
+| Field | Meaning |
+|---|---|
+| Server, Port | Default port 22 |
+| User name | The account on the server; it does not need to be `root` |
+| Sign in with | **Password**, or **Private key**: paste the text of the key file (`~/.ssh/id_ed25519`, from `-----BEGIN … PRIVATE KEY-----` to the end), not a path; its public key must be in `~/.ssh/authorized_keys` of the user. *Key passphrase* only for an encrypted key. The key and its passphrase are checked when saving |
+| Server host key | Optional. Pins the key of the server, one per line, as `ssh-keyscan <server>` or `/etc/ssh/ssh_host_ed25519_key.pub` on the server prints it (a host name at the start of the line is dropped). Empty: any server key is accepted, so a machine in the middle could pose as the server |
+
+The state check is a TCP connection to the server, like for a proxy; the login itself is
+checked by mihomo when traffic goes through, so a wrong password or key shows as connection
+errors in the [connection log](#connection-log).
 
 ### OpenVPN
 

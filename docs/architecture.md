@@ -118,6 +118,7 @@ it:
 | SOCKS5 | `socks5` | user/password, TLS, `skip-cert-verify`, UDP |
 | HTTP | `http` | one server for all protocols, or extra proxies `<ID>~https` / `<ID>~ftp` selected by destination port 443 / 21 |
 | Hysteria2 | `hysteria2` | `password`, `udp: true`, `alpn: [h3]`; `ports` + `hop-interval` (port hopping), `up` / `down` as `N Mbps` (none: BBR), `obfs: salamander` + `obfs-password`, `sni`, `skip-cert-verify` |
+| SSH | `ssh` | `username`, `password` and/or `private-key` (the text: mihomo reads a value without `PRIVATE KEY` as a file path, so only key text is accepted), `private-key-passphrase`, `host-key` list (empty: any key); no UDP (direct-tcpip channels only) |
 | OpenVPN | `direct` + `routing-mark` | traffic is routed by mark into the tunnel's table |
 | AmneziaWG | `direct` + `routing-mark` | same as OpenVPN |
 | Static Sites | `http` to `127.0.0.1:<random port>` | user `static<slot>`, a random password per start; see below |
@@ -343,7 +344,7 @@ stands first in the list.
 | Outbound | How it is checked |
 |---|---|
 | HOST | TCP connection to *Probe target* (Settings, default `1.1.1.1:443`) through the same path mihomo uses; after *Connection attempts* failures → `failed`, but checks continue every *Restore after* seconds and it returns to `up` |
-| SOCKS5 / HTTP | TCP connection to the proxy server; same *Connection attempts* rule as HOST |
+| SOCKS5 / HTTP / SSH | TCP connection to the proxy (SSH) server; same *Connection attempts* rule as HOST |
 | Hysteria2 | QUIC handshake (TLS 1.3, ALPN `h3`, certificate not checked) with the server on its port or the first port of the range, packets wrapped in Salamander when obfuscation is on (`tools.Salamander`); the password is not checked; same *Connection attempts* rule as HOST |
 | OpenVPN | `ping` of the VPN gateway through the tunnel interface |
 | AmneziaWG | TCP connection to the monitoring *Check target* through the tunnel |

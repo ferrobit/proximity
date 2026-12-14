@@ -144,6 +144,53 @@
               </a-col>
             </a-row>
           </template>
+          <template v-else-if="kind === 'ssh'">
+            <a-row :gutter="16">
+              <a-col :span="16"><a-form-item label="Server" :name="['ssh', 'server']" :rules="serverRules"><a-input v-model:value="form.ssh.server" placeholder="IP address or hostname" /></a-form-item></a-col>
+              <a-col :span="8"><a-form-item label="Port" :name="['ssh', 'port']" :rules="portRules"><a-input-number v-model:value="form.ssh.port" style="width: 100%" /></a-form-item></a-col>
+              <a-col :span="12">
+                <a-form-item label="User name" :name="['ssh', 'username']" :rules="[{ required: true, pattern: /^\S+$/, message: 'Enter user name' }]">
+                  <a-input v-model:value="form.ssh.username" autocomplete="off" placeholder="root" />
+                </a-form-item>
+              </a-col>
+              <a-col :span="12">
+                <a-form-item label="Sign in with">
+                  <a-radio-group v-model:value="sshAuth">
+                    <a-radio value="password">Password</a-radio>
+                    <a-radio value="key">Private key</a-radio>
+                  </a-radio-group>
+                </a-form-item>
+              </a-col>
+              <a-col :span="24" v-if="sshAuth === 'password'">
+                <a-form-item label="Password" :name="['ssh', 'password']" :rules="[{ required: true, message: 'Enter password' }]">
+                  <a-input-password v-model:value="form.ssh.password" autocomplete="new-password" />
+                </a-form-item>
+              </a-col>
+              <template v-else>
+                <a-col :span="24">
+                  <a-form-item label="Private key" :name="['ssh', 'private_key']" :rules="[{ required: true, pattern: /PRIVATE KEY/, message: 'Paste the text of the key: -----BEGIN … PRIVATE KEY-----' }]"
+                    extra="The text of the key file (~/.ssh/id_ed25519), not a path. Its public key must be in ~/.ssh/authorized_keys on the server">
+                    <a-textarea v-model:value="form.ssh.private_key" :auto-size="{ minRows: 4, maxRows: 10 }" class="mono" spellcheck="false"
+                      placeholder="-----BEGIN OPENSSH PRIVATE KEY-----&#10;…&#10;-----END OPENSSH PRIVATE KEY-----" />
+                  </a-form-item>
+                </a-col>
+                <a-col :span="24">
+                  <a-form-item label="Key passphrase (optional)" extra="Only for an encrypted key">
+                    <a-input-password v-model:value="form.ssh.private_key_passphrase" autocomplete="new-password" />
+                  </a-form-item>
+                </a-col>
+              </template>
+              <a-col :span="24">
+                <a-form-item label="Server host key (optional)" :name="['ssh', 'host_key']" :rules="[{ validator: checkHostKeys }]"
+                  extra="One per line, as ssh-keyscan or /etc/ssh/ssh_host_ed25519_key.pub on the server prints it. Empty: any server key is accepted, so a machine in the middle could pose as the server">
+                  <a-textarea v-model:value="form.ssh.host_key" :auto-size="{ minRows: 2, maxRows: 6 }" class="mono" spellcheck="false" placeholder="ssh-ed25519 AAAAC3Nza…" />
+                </a-form-item>
+              </a-col>
+              <a-col :span="24">
+                <a-alert type="info" show-icon message="Any server with sshd works as an exit, nothing to install on it. SSH carries TCP only: UDP (QUIC, games, voice) does not go through it." />
+              </a-col>
+            </a-row>
+          </template>
           <template v-else-if="kind === 'openvpn'">
             <a-form-item label="VPN configuration file" :name="['openvpn', 'config']" :rules="[{ required: true, message: 'Upload or paste .ovpn configuration' }]">
               <a-upload :before-upload="readText('openvpn')" :show-upload-list="false" accept=".ovpn,.conf,.txt">
@@ -255,6 +302,7 @@ import { ControlOutlined, GlobalOutlined, HeartOutlined, IdcardOutlined, ImportO
 import { api, id } from '../api'
 import { typeLabels } from '../format'
 import { idFrom, parseHysteria2, portsPattern } from '../hysteria2'
+import { hostKeyProblem } from '../ssh'
 import { carrierHints, carrierOf, checkServers, exitOptions, serversHint, splitServers } from '../dns'
 import CodeEditor from '../components/CodeEditor.vue'
 import StaticSites from '../components/StaticSites.vue'
@@ -266,7 +314,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['update:open', 'saved'])
 
-const shortLabels = { host: 'HOST', socks5: 'SOCKS5', http: 'HTTP', hysteria2: 'Hysteria2', openvpn: 'OpenVPN', amneziawg: 'AmneziaWG', static: 'Static' }
+const shortLabels = { host: 'HOST', socks5: 'SOCKS5', http: 'HTTP', hysteria2: 'Hysteria2', ssh: 'SSH', openvpn: 'OpenVPN', amneziawg: 'AmneziaWG', static: 'Static' }
 const idPattern = /^$|^[A-Za-z0-9]([A-Za-z0-9 _.-]{0,46}[A-Za-z0-9_.-])?$/
 const ipPattern = /^$|^(\d{1,3}\.){3}\d{1,3}$|^[0-9a-fA-F:]+$/
 const hostPattern = /^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$|^[0-9a-fA-F:]+$/
@@ -288,6 +336,7 @@ const interfaces = ref([])
 const targets = ref([])
 const form = reactive({})
 const link = ref('')
+const sshAuth = ref('password')
 
 const tunnel = computed(() => props.kind === 'openvpn' || props.kind === 'amneziawg')
 const authFields = ['username', 'password', 'otp_key', 'otp_mode', 'key_password']
@@ -311,6 +360,7 @@ function defaults(kind) {
     host: { mode: 'default', interface: undefined, gateway: '' },
     socks5: { server: '', port: 1080, username: '', password: '', tls: false, skip_cert_verify: false, udp: true },
     hysteria2: { server: '', port: 443, ports: '', hop_interval: null, password: '', obfs: '', obfs_password: '', sni: '', skip_cert_verify: false, up: null, down: null },
+    ssh: { server: '', port: 22, username: '', password: '', private_key: '', private_key_passphrase: '', host_key: '' },
     http: { server: '', port: 3128, single: true, https_server: '', https_port: 3128, ftp_server: '', ftp_port: 3128, username: '', password: '', tls: false, skip_cert_verify: false },
     openvpn: { config: '', username: '', password: '', otp_key: '', otp_mode: 'challenge', key_password: '', use_dns: true, use_routes: false },
     amneziawg: { config: '', use_dns: true, use_routes: false },
@@ -332,6 +382,7 @@ watch(() => props.open, async (opened) => {
     form[key] = value && typeof value === 'object' ? { ...initial[key], ...value } : value !== undefined ? value : initial[key]
   }
   form.dns = { text: (form.dns.servers || []).join('\n'), exit: form.dns.exit || '' }
+  sshAuth.value = form.ssh.private_key ? 'key' : 'password'
   try {
     targets.value = await api.get('/api/targets', true)
   } catch (error) {
@@ -392,6 +443,11 @@ function readCode(file) {
   return false
 }
 
+async function checkHostKeys(_, text) {
+  const problem = hostKeyProblem(text)
+  if (problem) throw new Error(problem)
+}
+
 function applyLink() {
   try {
     const { name, options } = parseHysteria2(link.value)
@@ -448,6 +504,9 @@ async function save() {
   if (props.kind === 'hysteria2') {
     const options = body.hysteria2
     body.hysteria2 = { ...options, ports: options.ports.replace(/\s/g, ''), hop_interval: options.hop_interval || 0, up: options.up || 0, down: options.down || 0 }
+  }
+  if (props.kind === 'ssh') {
+    body.ssh = sshAuth.value === 'key' ? { ...body.ssh, password: '' } : { ...body.ssh, private_key: '', private_key_passphrase: '' }
   }
   if (props.kind === 'host' && body.host.mode !== 'interface') {
     body.host = { ...body.host, mode: 'default', interface: '', gateway: '' }

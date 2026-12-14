@@ -116,6 +116,7 @@ Outbound object (fields depend on `type`):
 | `socks5` | `socks5: {server, port, username, password, tls, skip_cert_verify, udp}` |
 | `http` | `http: {server, port, single, https_server, https_port, ftp_server, ftp_port, username, password, tls, skip_cert_verify}` |
 | `hysteria2` | `hysteria2: {server, port, ports, hop_interval, password, obfs: "" \| "salamander", obfs_password, sni, skip_cert_verify, up, down}` |
+| `ssh` | `ssh: {server, port, username, password, private_key, private_key_passphrase, host_key}` |
 | `openvpn` | `openvpn: {config, username, password, otp_key, otp_mode: "challenge" \| "append", key_password, use_dns, use_routes}` |
 | `amneziawg` | `amneziawg: {config, use_dns, use_routes}` |
 | `static` | `static: {sites: [{hosts: [...], files: [{path, type, status, hash, size}]}]}` |
@@ -126,6 +127,13 @@ is 5…3600 seconds (0: 30, mihomo's default; dropped without `ports`). `passwor
 `obfs_password` too with `obfs: "salamander"` (dropped without it). `up` and `down` are
 Mbit/s, 0…100000 (0: not set, BBR). Like other passwords, `password` and `obfs_password`
 are empty for users below administrator.
+
+SSH: `port` 0 means 22. `username` is required, and `password` or `private_key` (the text of
+the key, `-----BEGIN … PRIVATE KEY-----`; a path is refused) or both; the key is parsed with
+`private_key_passphrase` (dropped without a key) and a wrong one is an error. `host_key`
+holds the pinned server keys one per line (`ssh-ed25519 AAAA…`, a leading host name as in
+`ssh-keyscan` output is dropped); empty accepts any key. `password`, `private_key` and
+`private_key_passphrase` are empty for users below administrator.
 
 A static site has hosts (`example.com`, `*.example.com`, `*`; a URL or a port is cut off)
 and files: `path` (`/…` or `*` for every other path), `type` (empty: by the extension),

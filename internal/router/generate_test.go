@@ -995,3 +995,24 @@ func TestGenerate_Hysteria2(t *testing.T) {
 		"down": "200 Mbps", "obfs": "salamander", "obfs-password": "mask", "sni": "cdn.test",
 		"skip-cert-verify": true}}, result.Proxies)
 }
+
+func TestGenerate_SSH(t *testing.T) {
+	snapshot := config.Default()
+	_, err := snapshot.AddOutbound(config.Outbound{Type: config.TypeSSH, Enabled: true,
+		SSH: &config.SSHOptions{Server: "vps.test", Username: "root", Password: "secret"}})
+	require.NoError(t, err)
+	snapshot.Outbounds = append(snapshot.Outbounds, config.Outbound{ID: "Key", Type: config.TypeSSH,
+		Enabled: true, Slot: 2, SSH: &config.SSHOptions{Server: "192.0.2.7", Port: 2222,
+			Username: "u", PrivateKey: "KEY\n", PrivateKeyPassphrase: "phrase",
+			HostKey: "ssh-ed25519 AAAA1\nssh-rsa AAAA2"}})
+	data, warnings, err := Generate(snapshot, nil, Options{Socket: "socket"})
+	require.NoError(t, err)
+	require.Empty(t, warnings)
+	result := document{}
+	require.NoError(t, json.Unmarshal(data, &result))
+	require.Equal(t, []map[string]any{{"name": "SSH 1", "type": "ssh", "server": "vps.test",
+		"port": 22.0, "username": "root", "password": "secret"}, {"name": "Key", "type": "ssh",
+		"server": "192.0.2.7", "port": 2222.0, "username": "u", "private-key": "KEY\n",
+		"private-key-passphrase": "phrase", "host-key": []any{"ssh-ed25519 AAAA1",
+			"ssh-rsa AAAA2"}}}, result.Proxies)
+}

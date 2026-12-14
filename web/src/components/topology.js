@@ -2,6 +2,7 @@ import { aliveMember, inboundLabels, rate, stateLabels, typeLabels } from '../fo
 import { stateTone } from '../states'
 import { describeSites } from '../sites'
 import { describeHysteria2 } from '../hysteria2'
+import { describeSSH } from '../ssh'
 
 export const nodeHeight = 62
 export const columnTitles = ['Sources', 'Router', 'Routes', 'Fallbacks', 'Outbounds', 'Internet']
@@ -28,6 +29,8 @@ function remote(outbound) {
     return `${outbound.socks5.server}:${outbound.socks5.port}`
   } else if (outbound.type === 'http') {
     return `${outbound.http.server}:${outbound.http.port}`
+  } else if (outbound.type === 'ssh') {
+    return describeSSH(outbound.ssh)
   } else if (outbound.type === 'hysteria2') {
     return describeHysteria2(outbound.hysteria2)
   } else if (outbound.type === 'static') {

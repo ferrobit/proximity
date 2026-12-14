@@ -2428,3 +2428,25 @@ func BenchmarkLogBook_Add(b *testing.B) {
 		book.add(stamp("line %v", index))
 	}
 }
+
+func TestManager_SSH(t *testing.T) {
+	tools, directory := makeTools(t)
+	target := makeListener(t)
+	_, port, err := net.SplitHostPort(target)
+	require.NoError(t, err)
+	number, err := strconv.Atoi(port)
+	require.NoError(t, err)
+	manager, err := NewManager(Options{Directory: filepath.Join(directory, "run"), Tools: tools})
+	require.NoError(t, err)
+	manager.SetActive(true, config.Config{})
+	defer manager.Close()
+	manager.Apply([]config.Outbound{{ID: "S", Type: config.TypeSSH, Enabled: true, Slot: 1,
+		SSH: &config.SSHOptions{Server: "127.0.0.1", Port: number, Username: "u"}},
+		{ID: "D", Type: config.TypeSSH, Enabled: true, Slot: 2,
+			SSH: &config.SSHOptions{Server: "127.0.0.1", Port: 1, Username: "u"}}},
+		config.Settings{ProbeTarget: target, CheckInterval: 5, ConnectivityChecks: true})
+	status := waitState(t, manager, "S", StateUp)
+	require.Equal(t, target, status.Gateway, "an SSH outbound checks a TCP connection")
+	status = waitState(t, manager, "D", StateFailed)
+	require.Contains(t, status.Message, "failed to connect to '127.0.0.1:1'")
+}

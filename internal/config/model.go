@@ -97,6 +97,16 @@ type Hysteria2Options struct {
 	Down           int    `json:"down"`
 }
 
+type SSHOptions struct {
+	Server               string `json:"server"`
+	Port                 int    `json:"port"`
+	Username             string `json:"username"`
+	Password             string `json:"password"`
+	PrivateKey           string `json:"private_key"`
+	PrivateKeyPassphrase string `json:"private_key_passphrase"`
+	HostKey              string `json:"host_key"`
+}
+
 type OpenVPNOptions struct {
 	Config      string `json:"config"`
 	Username    string `json:"username"`
@@ -144,6 +154,7 @@ type Outbound struct {
 	Socks5           *Socks5Options    `json:"socks5,omitempty"`
 	HTTP             *HTTPOptions      `json:"http,omitempty"`
 	Hysteria2        *Hysteria2Options `json:"hysteria2,omitempty"`
+	SSH              *SSHOptions       `json:"ssh,omitempty"`
 	OpenVPN          *OpenVPNOptions   `json:"openvpn,omitempty"`
 	AmneziaWG        *AmneziaWGOptions `json:"amneziawg,omitempty"`
 	Static           *StaticOptions    `json:"static,omitempty"`
@@ -195,6 +206,7 @@ const (
 	TypeSocks5    = "socks5"
 	TypeHTTP      = "http"
 	TypeHysteria2 = "hysteria2"
+	TypeSSH       = "ssh"
 	TypeOpenVPN   = "openvpn"
 	TypeAmneziaWG = "amneziawg"
 	TypeStatic    = "static"
@@ -259,9 +271,10 @@ const maxTimeServers = 10
 const maxHopInterval = 3600
 const minHopInterval = 5
 const maxBandwidth = 100000
+const defaultSSHPort = 22
 
 var typeLabels = map[string]string{TypeHost: "HOST", TypeSocks5: "SOCKS5", TypeHTTP: "HTTP",
-	TypeHysteria2: "Hysteria2", TypeOpenVPN: "OpenVPN", TypeAmneziaWG: "AmneziaWG", TypeStatic: "Static"}
+	TypeHysteria2: "Hysteria2", TypeSSH: "SSH", TypeOpenVPN: "OpenVPN", TypeAmneziaWG: "AmneziaWG", TypeStatic: "Static"}
 var reservedTargets = []string{TargetDirect, TargetReject, "REJECT-DROP", "PASS", "COMPATIBLE",
 	"GLOBAL"}
 var logLevels = []string{"silent", "error", "warning", "info", "debug"}
@@ -498,6 +511,14 @@ func (outbound *Outbound) normalize() {
 	if outbound.Hysteria2 != nil {
 		outbound.Hysteria2.normalize()
 	}
+	if outbound.Type != TypeSSH {
+		outbound.SSH = nil
+	} else if outbound.SSH == nil {
+		outbound.SSH = &SSHOptions{}
+	}
+	if outbound.SSH != nil {
+		outbound.SSH.normalize()
+	}
 	if outbound.Type != TypeOpenVPN {
 		outbound.OpenVPN = nil
 	} else if outbound.OpenVPN == nil {
@@ -577,6 +598,8 @@ func (outbound *Outbound) validate() error {
 		return outbound.HTTP.validate()
 	case TypeHysteria2:
 		return outbound.Hysteria2.validate()
+	case TypeSSH:
+		return outbound.SSH.validate()
 	case TypeOpenVPN:
 		if err := outbound.OpenVPN.validate(); err != nil {
 			return err

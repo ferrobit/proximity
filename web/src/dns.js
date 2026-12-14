@@ -39,6 +39,7 @@ export function exitOptions(targets, own) {
 
 export function carrierOf(kind, form) {
   if (kind === 'http') return 'http'
+  if (kind === 'ssh') return 'tcp'
   return kind === 'socks5' && !form.socks5.udp ? 'tcp' : 'udp'
 }
 

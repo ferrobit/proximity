@@ -594,6 +594,10 @@ func (outbound Outbound) Clone() Outbound {
 		options := *outbound.Hysteria2
 		outbound.Hysteria2 = &options
 	}
+	if outbound.SSH != nil {
+		options := *outbound.SSH
+		outbound.SSH = &options
+	}
 	if outbound.OpenVPN != nil {
 		options := *outbound.OpenVPN
 		outbound.OpenVPN = &options

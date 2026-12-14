@@ -1,5 +1,30 @@
 # TODO
 
+## SSH
+
+- [ ] **Stand `ssh`: a real sshd in the Docker image**
+  - Checked on 2026-12-14 only by unit tests (generated mihomo map, key and host key
+    parsing) and in the UI of a local instance without mihomo. Not checked: mihomo 1.19.34
+    against a real `sshd` (password, ed25519 and RSA keys, an encrypted key, a pinned and a
+    wrong host key, `AllowTcpForwarding no`). A stand in `scripts/stands/ssh/` with
+    `linuxserver/openssh-server` and curl through the proxy port.
+- [ ] **SSH state check does not test the login**
+  - The check is a TCP connection: a wrong password or key keeps the state `up`. An SSH
+    handshake with the login (`golang.org/x/crypto/ssh`) would tell it, at the cost of one
+    login in the server's log per check.
+- [ ] **Picture `outbound-ssh.png`**
+  - The user guide section *SSH* has no picture; the add menu has eight types.
+- [x] **SSH outbound**
+  - Done 2026-12-14: new outbound type `ssh` (UI *SSH*), a plain mihomo proxy (`type: ssh`,
+    TCP only: mihomo v1.19.34 `adapter/outbound/ssh.go` creates it with `UDP: false`):
+    server, port (22), user name, password or private key (the text; mihomo would read any
+    other value as a path) with passphrase, optional pinned host keys (`ssh-keyscan` lines
+    accepted). The key, its passphrase and the host keys are parsed when saving
+    (`golang.org/x/crypto/ssh`). Secrets are redacted below administrator and masked in
+    reports. State check: TCP connection, like proxies. DNS of the outbound goes over TCP.
+    Docs: user guide *SSH*, API, concepts, architecture, README. Tests: `TestAddOutbound_SSH`,
+    `TestGenerate_SSH`, `TestManager_SSH`, `TestRedact_SSH`, `web/src/ssh.test.js`.
+
 ## Hysteria2
 
 - [ ] **Stand `hysteria2`: a real server in the Docker image**
@@ -15,7 +40,7 @@
     probe listener of mihomo (`router.Describe(...).Probe`) or send the Hysteria2 auth
     request (`POST /auth`, `Hysteria-Auth`, answer 233) over HTTP/3 ourselves.
 - [ ] **Picture `outbound-hysteria2.png`**
-  - The user guide section *Hysteria2* has no picture; the add menu has seven types.
+  - The user guide section *Hysteria2* has no picture.
 - [x] **Hysteria2 outbound**
   - Done 2026-12-13: new outbound type `hysteria2` (UI *Hysteria2*), a plain mihomo proxy
     (`type: hysteria2`, `udp: true`, `alpn: [h3]`): server, port, port hopping (`ports`,
@@ -37,7 +62,7 @@
     connection map, a backup of a few MB through the UI. A stand in `scripts/stands/static/`
     with curl through the proxy port and through capture, HTTP and HTTPS with the CA.
 - [ ] **Retake `outbound-add-menu.png`, add `outbound-static.png`**
-  - The menu has seven types now; the user guide section *Static Sites* has no picture yet.
+  - The menu has eight types now; the user guide section *Static Sites* has no picture yet.
 - [ ] **DNS exit pointing to a Static Sites outbound**
   - Accepted by the validation, but the local web server cannot answer DNS: hide it from the
     exit lists (`exitOptions`) and refuse it in `checkExit`.

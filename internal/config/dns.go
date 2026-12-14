@@ -202,7 +202,8 @@ func (options DNSOptions) clone() DNSOptions {
 }
 
 func (outbound *Outbound) Carrier() string {
-	if outbound.Type == TypeHTTP || outbound.Type == TypeStatic || (outbound.Socks5 != nil && !outbound.Socks5.UDP) {
+	if outbound.Type == TypeHTTP || outbound.Type == TypeStatic || outbound.Type == TypeSSH ||
+		(outbound.Socks5 != nil && !outbound.Socks5.UDP) {
 		return CarrierTCP
 	}
 	return CarrierUDP
@@ -226,6 +227,8 @@ func (outbound *Outbound) Hosts() []string {
 		}
 	case TypeHysteria2:
 		result = append(result, outbound.Hysteria2.Server)
+	case TypeSSH:
+		result = append(result, outbound.SSH.Server)
 	case TypeOpenVPN:
 		result = OpenVPNHosts(outbound.OpenVPN.Config)
 	case TypeAmneziaWG:

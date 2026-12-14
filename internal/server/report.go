@@ -77,6 +77,11 @@ func maskOutbound(outbound config.Outbound) config.Outbound {
 	if options := outbound.Hysteria2; options != nil {
 		options.Password, options.ObfsPassword = mask(options.Password), mask(options.ObfsPassword)
 	}
+	if options := outbound.SSH; options != nil {
+		options.Username, options.Password = mask(options.Username), mask(options.Password)
+		options.PrivateKey = mask(options.PrivateKey)
+		options.PrivateKeyPassphrase = mask(options.PrivateKeyPassphrase)
+	}
 	if options := outbound.OpenVPN; options != nil {
 		options.Config = maskBlocks(options.Config)
 		options.Username, options.Password = mask(options.Username), mask(options.Password)

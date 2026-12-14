@@ -86,6 +86,9 @@ func makeDriver(runner *runner) driver {
 	case config.TypeHTTP:
 		return &proxyDriver{runner: runner, bypass: runner.bypass,
 			target: net.JoinHostPort(outbound.HTTP.Server, strconv.Itoa(outbound.HTTP.Port))}
+	case config.TypeSSH:
+		return &proxyDriver{runner: runner, bypass: runner.bypass,
+			target: net.JoinHostPort(outbound.SSH.Server, strconv.Itoa(outbound.SSH.Port))}
 	case config.TypeHysteria2:
 		options := *outbound.Hysteria2
 		return &hysteriaDriver{runner: runner, options: options, bypass: runner.bypass,

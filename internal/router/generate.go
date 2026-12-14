@@ -471,6 +471,8 @@ func (state *buildState) buildProxies(options Options) {
 			state.buildSplit(outbound, proxy)
 		case config.TypeHysteria2:
 			buildHysteria2(outbound.Hysteria2, proxy)
+		case config.TypeSSH:
+			buildSSH(outbound.SSH, proxy)
 		case config.TypeStatic:
 			proxy["type"], proxy["server"], proxy["port"] = "http", listenLocal, options.StaticPort
 			setCredentials(proxy, sites.Username(outbound.Slot), options.StaticSecret, false, false)
@@ -507,6 +509,24 @@ func buildHysteria2(options *config.Hysteria2Options, proxy map[string]any) {
 	}
 	if options.SkipCertVerify {
 		proxy["skip-cert-verify"] = true
+	}
+}
+
+// NOTE: SSH carries TCP only (direct-tcpip channels): mihomo has no UDP for it.
+func buildSSH(options *config.SSHOptions, proxy map[string]any) {
+	proxy["type"], proxy["server"], proxy["port"] = "ssh", options.Server, options.Port
+	proxy["username"] = options.Username
+	if options.Password != "" {
+		proxy["password"] = options.Password
+	}
+	if options.PrivateKey != "" {
+		proxy["private-key"] = options.PrivateKey
+	}
+	if options.PrivateKeyPassphrase != "" {
+		proxy["private-key-passphrase"] = options.PrivateKeyPassphrase
+	}
+	if keys := options.HostKeys(); len(keys) != 0 {
+		proxy["host-key"] = keys
 	}
 }
 
