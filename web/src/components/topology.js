@@ -3,6 +3,7 @@ import { stateTone } from '../states'
 import { describeSites } from '../sites'
 import { describeHysteria2 } from '../hysteria2'
 import { describeSSH } from '../ssh'
+import { endpointOf } from '../wireguard'
 
 export const nodeHeight = 62
 export const columnTitles = ['Sources', 'Router', 'Routes', 'Fallbacks', 'Outbounds', 'Internet']
@@ -38,9 +39,8 @@ function remote(outbound) {
   } else if (outbound.type === 'openvpn' && outbound.openvpn && outbound.openvpn.config) {
     const found = outbound.openvpn.config.match(/^\s*remote\s+(\S+)(?:\s+(\d+))?/m)
     if (found) return `${found[1]}${found[2] ? `:${found[2]}` : ''}`
-  } else if (outbound.type === 'amneziawg' && outbound.amneziawg && outbound.amneziawg.config) {
-    const found = outbound.amneziawg.config.match(/^\s*Endpoint\s*=\s*(\S+)/mi)
-    if (found) return found[1]
+  } else if ((outbound.type === 'amneziawg' || outbound.type === 'wireguard') && endpointOf(outbound[outbound.type] && outbound[outbound.type].config)) {
+    return endpointOf(outbound[outbound.type].config)
   }
   return outbound.status.gateway ? `gateway ${outbound.status.gateway}` : outbound.status.device || typeLabels[outbound.type]
 }

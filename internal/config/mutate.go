@@ -602,6 +602,10 @@ func (outbound Outbound) Clone() Outbound {
 		options := *outbound.OpenVPN
 		outbound.OpenVPN = &options
 	}
+	if outbound.WireGuard != nil {
+		options := *outbound.WireGuard
+		outbound.WireGuard = &options
+	}
 	if outbound.AmneziaWG != nil {
 		options := *outbound.AmneziaWG
 		outbound.AmneziaWG = &options

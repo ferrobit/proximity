@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/netip"
 	"slices"
 	"strconv"
@@ -473,6 +474,8 @@ func (state *buildState) buildProxies(options Options) {
 			buildHysteria2(outbound.Hysteria2, proxy)
 		case config.TypeSSH:
 			buildSSH(outbound.SSH, proxy)
+		case config.TypeWireGuard:
+			buildWireGuard(outbound.WireGuard, proxy)
 		case config.TypeStatic:
 			proxy["type"], proxy["server"], proxy["port"] = "http", listenLocal, options.StaticPort
 			setCredentials(proxy, sites.Username(outbound.Slot), options.StaticSecret, false, false)
@@ -527,6 +530,43 @@ func buildSSH(options *config.SSHOptions, proxy map[string]any) {
 	}
 	if keys := options.HostKeys(); len(keys) != 0 {
 		proxy["host-key"] = keys
+	}
+}
+
+// NOTE: One peer goes in plain keys and gets 0.0.0.0/0 and ::/0 by the addresses of the
+// interface: mihomo applies allowed-ips only to a list of peers, used for two and more. The
+// configuration is checked when it is saved or loaded.
+func buildWireGuard(options *config.WireGuardOptions, proxy map[string]any) {
+	setup, _ := options.Setup()
+	proxy["type"], proxy["udp"], proxy["private-key"] = "wireguard", true, setup.PrivateKey
+	if setup.IP != "" {
+		proxy["ip"] = setup.IP
+	}
+	if setup.IPv6 != "" {
+		proxy["ipv6"] = setup.IPv6
+	}
+	if setup.MTU != 0 {
+		proxy["mtu"] = setup.MTU
+	}
+	if setup.Keepalive != 0 {
+		proxy["persistent-keepalive"] = setup.Keepalive
+	}
+	peers := []map[string]any{}
+	for _, peer := range setup.Peers {
+		item := map[string]any{"server": peer.Server, "port": peer.Port,
+			"public-key": peer.PublicKey}
+		if peer.PresharedKey != "" {
+			item["pre-shared-key"] = peer.PresharedKey
+		}
+		if len(peer.AllowedIPs) != 0 {
+			item["allowed-ips"] = peer.AllowedIPs
+		}
+		peers = append(peers, item)
+	}
+	if len(peers) == 1 {
+		maps.Copy(proxy, peers[0])
+	} else {
+		proxy["peers"] = peers
 	}
 }
 

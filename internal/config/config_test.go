@@ -363,7 +363,7 @@ func TestAddOutbound_Invalid(t *testing.T) {
 		outbound Outbound
 		message  string
 	}{
-		{Outbound{Type: "wireguard"}, "unexpected outbound type 'wireguard'"},
+		{Outbound{Type: "vless"}, "unexpected outbound type 'vless'"},
 		{Outbound{Type: TypeHost, ID: "HOST 1"}, "ID 'HOST 1' already exists"},
 		{Outbound{Type: TypeHost, ID: "a,b"}, "invalid ID 'a,b'"},
 		{Outbound{Type: TypeHost, ID: "direct"}, "reserved ID 'direct'"},

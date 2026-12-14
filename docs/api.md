@@ -118,6 +118,7 @@ Outbound object (fields depend on `type`):
 | `hysteria2` | `hysteria2: {server, port, ports, hop_interval, password, obfs: "" \| "salamander", obfs_password, sni, skip_cert_verify, up, down}` |
 | `ssh` | `ssh: {server, port, username, password, private_key, private_key_passphrase, host_key}` |
 | `openvpn` | `openvpn: {config, username, password, otp_key, otp_mode: "challenge" \| "append", key_password, use_dns, use_routes}` |
+| `wireguard` | `wireguard: {config, use_dns}` |
 | `amneziawg` | `amneziawg: {config, use_dns, use_routes}` |
 | `static` | `static: {sites: [{hosts: [...], files: [{path, type, status, hash, size}]}]}` |
 
@@ -134,6 +135,15 @@ the key, `-----BEGIN … PRIVATE KEY-----`; a path is refused) or both; the key 
 holds the pinned server keys one per line (`ssh-ed25519 AAAA…`, a leading host name as in
 `ssh-keyscan` output is dropped); empty accepts any key. `password`, `private_key` and
 `private_key_passphrase` are empty for users below administrator.
+
+WireGuard: `config` is a WireGuard configuration: `[Interface]` with `PrivateKey` and
+`Address`, one or more `[Peer]` with `PublicKey` and `Endpoint`; with two and more peers each
+needs `AllowedIPs`. `PresharedKey`, `MTU` (576…65535) and `PersistentKeepalive` (0…65535 or
+`off`) are checked too. A configuration with AmneziaWG keys (`Jc`, `S1`, `H1`, `I1`…) is
+refused with an error that names them. `use_dns` (default `true`) asks the `DNS =` servers
+for the domains routed to the outbound. `config` is empty for users below administrator.
+`POST /api/import/amneziawg` converts a `vpn://` key or checks a pasted configuration for
+both types.
 
 A static site has hosts (`example.com`, `*.example.com`, `*`; a URL or a port is cut off)
 and files: `path` (`/…` or `*` for every other path), `type` (empty: by the extension),

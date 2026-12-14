@@ -82,6 +82,7 @@ writing into the deleted folder until it is recreated.
 | `device 'proximity_a<N>' is not ready` (AmneziaWG) | `amneziawg-go` did not create its interface and control socket within 10 s; see the log for its own error |
 | `connection timed out` (OpenVPN) | The server is not reachable or the configuration is wrong; OpenVPN did not finish within 60 s |
 | `monitoring failed after N attempts: failed to ping gateway …` | The tunnel is up but the gateway does not answer ping. Some servers block ICMP — disable *Enable monitoring* for this outbound |
+| `WireGuard configuration has AmneziaWG keys (…)` | The configuration is for AmneziaWG (it has `Jc`, `S1`, `H1`…): add it as an **AmneziaWG** outbound |
 | `failed to run 'awg setconf …'` (AmneziaWG) | Check the configuration: keys and the Amnezia parameters (`Jc`, `S1`, `H1`…) must match the server |
 | HOST outbound `failed` | *Probe target* (Settings, default `1.1.1.1:443`) is not reachable through this uplink. Change it to a host your network allows |
 
@@ -172,7 +173,7 @@ addresses`), and a restart of the container helps for a while.
 
 ## An outbound cannot resolve its server (`failed to resolve …`)
 
-- The name of a proxy server, of an OpenVPN `remote` or of an AmneziaWG `Endpoint` is
+- The name of a proxy server, of an OpenVPN `remote` or of a WireGuard or AmneziaWG `Endpoint` is
   resolved by the router, through the DNS servers of the route that takes its domain. When
   that outbound is down, the name is not resolved: route the name elsewhere (a `DOMAIN`
   route to `DIRECT` above) or write the address.

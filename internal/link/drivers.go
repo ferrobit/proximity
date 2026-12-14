@@ -52,6 +52,13 @@ type hysteriaDriver struct {
 	bypass  int
 }
 
+type wireguardDriver struct {
+	runner *runner
+	parsed wgconf.Config
+	target string
+	err    error
+}
+
 type amneziaDriver struct {
 	runner    *runner
 	tools     Tools
@@ -65,6 +72,8 @@ type amneziaDriver struct {
 	finished  chan error
 }
 
+// NOTE: A check that cannot measure the latency passes it as unknown (-1 ms in the state).
+const unknownLatency = -time.Millisecond
 const amneziaTimeout = 10 * time.Second
 const amneziaDefaultMTU = 1280
 const amneziaSockets = "/var/run/amneziawg"
@@ -96,6 +105,10 @@ func makeDriver(runner *runner) driver {
 	case config.TypeStatic:
 		return &proxyDriver{runner: runner, bypass: runner.bypass,
 			target: runner.manager.options.Static}
+	case config.TypeWireGuard:
+		parsed, err := wgconf.Parse(outbound.WireGuard.Config)
+		return &wireguardDriver{runner: runner, parsed: parsed, err: err,
+			target: parsed.PeerValue("Endpoint")}
 	case config.TypeOpenVPN:
 		return makeOpenVPNDriver(runner)
 	default:
@@ -232,6 +245,44 @@ func (driver *hysteriaDriver) stop() {
 }
 
 func (driver *hysteriaDriver) dispose() {
+}
+
+func (driver *wireguardDriver) start(_ context.Context) error {
+	if driver.err != nil {
+		return &fatalError{driver.err}
+	}
+	driver.runner.debugf("WireGuard server '%v', %v peers", driver.target,
+		len(driver.parsed.Peers()))
+	return nil
+}
+
+// NOTE: A WireGuard server answers only a handshake with a known key, and a handshake of our own
+// would take the session of mihomo over on the server: the check resolves the Endpoint only, and
+// a dead server keeps the state good (a fallback with a health check finds it).
+func (driver *wireguardDriver) check(ctx context.Context, timeout time.Duration) (time.Duration,
+	error) {
+	driver.runner.debugf("resolving WireGuard server '%v'", driver.target)
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	if _, err := driver.runner.manager.ResolveTarget(ctx, driver.target); err != nil {
+		return 0, fmt.Errorf("failed to check '%v': %w", driver.target, err)
+	}
+	return unknownLatency, nil
+}
+
+func (driver *wireguardDriver) exited() <-chan error {
+	return nil
+}
+
+func (driver *wireguardDriver) describe(status *Status) {
+	status.Gateway, status.DNS = driver.target, driver.parsed.DNS()
+	status.Address = strings.Join(driver.parsed.Addresses(), ", ")
+}
+
+func (driver *wireguardDriver) stop() {
+}
+
+func (driver *wireguardDriver) dispose() {
 }
 
 func (driver *amneziaDriver) start(ctx context.Context) error {

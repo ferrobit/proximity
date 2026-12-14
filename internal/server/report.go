@@ -87,6 +87,9 @@ func maskOutbound(outbound config.Outbound) config.Outbound {
 		options.Username, options.Password = mask(options.Username), mask(options.Password)
 		options.OTPKey, options.KeyPassword = mask(options.OTPKey), mask(options.KeyPassword)
 	}
+	if options := outbound.WireGuard; options != nil {
+		options.Config = keyPattern.ReplaceAllString(options.Config, "${1}"+redactedValue)
+	}
 	if options := outbound.AmneziaWG; options != nil {
 		options.Config = keyPattern.ReplaceAllString(options.Config, "${1}"+redactedValue)
 	}

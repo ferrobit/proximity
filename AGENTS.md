@@ -64,6 +64,7 @@ Terse on purpose. One line per trap. Add a line when something new fails.
   its monitoring pings `route_vpn_gateway`/`ifconfig_remote`, both empty with `topology
   subnet` and no pushed routes → the check always passes (stand `recovery`).
 - Proxy outbound check is a TCP connect only: a frozen proxy (kernel still accepts) stays `up`.
+- WireGuard outbound (native mihomo) check only resolves the `Endpoint`: a dead server stays `up`.
 - mihomo `http` outbound sends `CONNECT host:port` for every port, plain HTTP too: the static
   sites server (`internal/sites`) peeks one byte after `200` (`0x16` = TLS) and serves by `Host`.
 - Foreign `tls-crypt` key: the server drops silently; the outbound fails after 60 s with

@@ -51,6 +51,8 @@ const amneziaPrefix = "vpn://"
 
 var quickOnlyKeys = []string{"address", "dns", "mtu", "table", "preup", "postup", "predown",
 	"postdown", "saveconfig"}
+var amneziaKeys = []string{"jc", "jmin", "jmax", "s1", "s2", "s3", "s4", "h1", "h2", "h3", "h4",
+	"i1", "i2", "i3", "i4", "i5", "j1", "j2", "j3", "itime"}
 
 func Parse(text string) (Config, error) {
 	result, err := internalParse(text)
@@ -178,6 +180,43 @@ func (config Config) AllowedIPs() []string {
 	return config.values(sectionPeer, "allowedips")
 }
 
+// Peers are the [Peer] sections, each as a configuration of its own.
+func (config Config) Peers() []Config {
+	result := []Config{}
+	for _, section := range config.Sections {
+		if section.Name == sectionPeer {
+			result = append(result, Config{Sections: []Section{section}})
+		}
+	}
+	return result
+}
+
+// InterfaceValue is the first value of a key of [Interface], or "".
+func (config Config) InterfaceValue(key string) string {
+	return config.first(sectionInterface, key)
+}
+
+// PeerValue is the first value of a key of the first [Peer], or "".
+func (config Config) PeerValue(key string) string {
+	return config.first(sectionPeer, key)
+}
+
+// AmneziaKeys are the keys of AmneziaWG that plain WireGuard does not know, as written.
+func (config Config) AmneziaKeys() []string {
+	result := []string{}
+	for _, section := range config.Sections {
+		for _, entry := range section.Entries {
+			if slices.Contains(amneziaKeys, strings.ToLower(entry.Key)) &&
+				!slices.ContainsFunc(result, func(key string) bool {
+					return strings.EqualFold(key, entry.Key)
+				}) {
+				result = append(result, entry.Key)
+			}
+		}
+	}
+	return result
+}
+
 func (config Config) EndpointHosts() []string {
 	result := []string{}
 	for _, endpoint := range config.values(sectionPeer, "endpoint") {
@@ -228,6 +267,13 @@ func (config Config) Strip() string {
 		}
 	}
 	return builder.String()
+}
+
+func (config Config) first(name string, key string) string {
+	if values := config.values(name, strings.ToLower(key)); len(values) != 0 {
+		return values[0]
+	}
+	return ""
 }
 
 func (config Config) values(name string, key string) []string {

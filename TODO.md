@@ -1,5 +1,48 @@
 # TODO
 
+## WireGuard
+
+- [ ] **Stand `wireguard`: a real WireGuard server**
+  - Checked on 2026-12-14 by unit tests and by `mihomo -t` (v1.19.35 on the user's machine,
+    the image pins v1.19.34) on a generated config with one peer (PresharedKey, MTU,
+    keepalive, IPv4 and IPv6) and with two peers; a broken key and a peer without
+    `allowed-ips` fail that test, so mihomo really builds the proxies. Not checked: traffic
+    through a real server (TCP, UDP, DNS of the configuration through the tunnel, a server
+    given by name, two peers). A stand in `scripts/stands/wireguard/` with a userspace
+    server (`wireguard-go` or `amneziawg-go` without the Amnezia keys, `awg setconf`) and
+    curl through the proxy port.
+- [ ] **WireGuard state check does not test the server**
+  - The check only resolves the name of the first `Endpoint`: a dead server keeps the state
+    `up`. A handshake of our own would take the session of mihomo over on the server (same
+    key, the server switches to the newest session and endpoint). Test through mihomo
+    instead: the probe listener (`router.Describe(...).Probe`) or `GET /proxies/<name>/delay`.
+- [ ] **Picture `outbound-wireguard.png`**
+  - The user guide section *WireGuard* has no picture (no Docker in the Remote Control shell
+    for `make screenshot`); the add menu has nine types.
+- [ ] **`make test-web` fails the two logo tests**
+  - `sync` leaves `/docs` out of the build copy, and `web/src/logo.test.js` reads
+    `docs/images/logo-*.svg`: *ENOENT*. `npm test` in `web/` of the tree passes. Found on
+    2026-12-14.
+- [ ] **`gofmt -l` lists `internal/server/server.go`**
+  - The fields of `Server` after `lookupSystem` are not aligned at `90337b7`, so `make vet`
+    prints the file. Found on 2026-12-14.
+- [x] **WireGuard outbound**
+  - Done 2026-12-14: new outbound type `wireguard` (UI *WireGuard*), a native mihomo proxy
+    (`type: wireguard`, `udp: true`, no process, no interface) built from a WireGuard `.conf`
+    (`config.WireGuardOptions.Setup`): `private-key`, the first IPv4 and IPv6 address of
+    `Address` as `ip`/`ipv6`, `mtu`, `persistent-keepalive`; one peer in plain keys
+    (`server`, `port`, `public-key`, `pre-shared-key`, `allowed-ips`), two and more as
+    `peers` (each needs `AllowedIPs`). Every value mihomo reads is checked when saving; a
+    configuration with AmneziaWG keys (`Jc`, `S1`…`S4`, `H1`…`H4`, `I1`…`I5`, …) is refused
+    with a hint to the AmneziaWG outbound (`wgconf.AmneziaKeys`, also in the dialog).
+    *Use DNS servers from configuration* as for AmneziaWG; no *Receive routes*. The dialog
+    shares the AmneziaWG editor (upload, QR code, `vpn://`). The config is redacted below
+    administrator, `PrivateKey`/`PresharedKey` masked in reports. State check: the name of
+    the server is resolved (see above). Docs: user guide *WireGuard*, API, concepts,
+    architecture, routes, DNS, troubleshooting, getting started, README. Tests:
+    `TestAddOutbound_WireGuard`, `TestGenerate_WireGuard`, `TestManager_WireGuard`,
+    `TestRedact_WireGuard`, `TestParse_PeersAndValues`, `web/src/wireguard.test.js`.
+
 ## SSH
 
 - [ ] **Stand `ssh`: a real sshd in the Docker image**
@@ -13,7 +56,7 @@
     handshake with the login (`golang.org/x/crypto/ssh`) would tell it, at the cost of one
     login in the server's log per check.
 - [ ] **Picture `outbound-ssh.png`**
-  - The user guide section *SSH* has no picture; the add menu has eight types.
+  - The user guide section *SSH* has no picture.
 - [x] **SSH outbound**
   - Done 2026-12-14: new outbound type `ssh` (UI *SSH*), a plain mihomo proxy (`type: ssh`,
     TCP only: mihomo v1.19.34 `adapter/outbound/ssh.go` creates it with `UDP: false`):
@@ -62,7 +105,7 @@
     connection map, a backup of a few MB through the UI. A stand in `scripts/stands/static/`
     with curl through the proxy port and through capture, HTTP and HTTPS with the CA.
 - [ ] **Retake `outbound-add-menu.png`, add `outbound-static.png`**
-  - The menu has eight types now; the user guide section *Static Sites* has no picture yet.
+  - The menu has nine types now; the user guide section *Static Sites* has no picture yet.
 - [ ] **DNS exit pointing to a Static Sites outbound**
   - Accepted by the validation, but the local web server cannot answer DNS: hide it from the
     exit lists (`exitOptions`) and refuse it in `checkExit`.

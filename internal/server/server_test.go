@@ -254,6 +254,20 @@ func TestRedact_SSH(t *testing.T) {
 	require.Contains(t, data, "ssh-ed25519 AAAA")
 }
 
+func TestRedact_WireGuard(t *testing.T) {
+	text := "[Interface]\nPrivateKey = private-value\nAddress = 10.0.0.2\n[Peer]\n" +
+		"PublicKey = public-value\nPresharedKey = shared-value\nEndpoint = wg.test:51820\n"
+	source := config.Outbound{ID: "wg", Type: config.TypeWireGuard,
+		WireGuard: &config.WireGuardOptions{Config: text, UseDNS: true}}
+	result := redact(source)
+	require.Equal(t, config.WireGuardOptions{UseDNS: true}, *result.WireGuard)
+	require.Equal(t, text, source.WireGuard.Config)
+	masked := maskOutbound(source)
+	require.Equal(t, strings.NewReplacer("private-value", redactedValue, "shared-value",
+		redactedValue).Replace(text), masked.WireGuard.Config)
+	require.Equal(t, text, source.WireGuard.Config)
+}
+
 func TestMaskConfig_Secrets(t *testing.T) {
 	source := config.Config{Secret: "session-secret",
 		Users: []config.User{{Name: "admin", PasswordHash: "hash-value"}},

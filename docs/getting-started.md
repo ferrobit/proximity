@@ -107,6 +107,7 @@ Go to **Outbounds → Add outbound** and choose a type.
 | A SOCKS5 server | **SOCKS5 Proxy** | server, port (1080), optional user/password, TLS, UDP relay |
 | An HTTP proxy (Squid etc.) | **HTTP Proxy** | server, port (3128); optionally separate HTTPS and FTP servers |
 | An `.ovpn` file | **OpenVPN** | upload/paste the file, user, password, optional TOTP key |
+| A WireGuard `.conf` or QR code (own server, home or office network) | **WireGuard** | upload/paste config or *Scan QR code from image* |
 | An AmneziaWG `.conf`, `vpn://` key or QR code | **AmneziaWG** | upload/paste config, convert `vpn://`, or *Scan QR code from image* |
 
 Every outbound also has a **General** tab (ID, enabled, statistics, verbose log, *Start

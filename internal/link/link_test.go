@@ -2450,3 +2450,30 @@ func TestManager_SSH(t *testing.T) {
 	status = waitState(t, manager, "D", StateFailed)
 	require.Contains(t, status.Message, "failed to connect to '127.0.0.1:1'")
 }
+
+func TestManager_WireGuard(t *testing.T) {
+	tools, directory := makeTools(t)
+	manager, err := NewManager(Options{Resolve: sampleResolve, Directory: filepath.Join(directory,
+		"run"), Tools: tools})
+	require.NoError(t, err)
+	manager.SetActive(true, config.Config{})
+	defer manager.Close()
+	named := strings.Replace(sampleTunnel, "127.0.0.1:51820", "vpn.example.com:51820", 1)
+	manager.Apply([]config.Outbound{{ID: "W", Type: config.TypeWireGuard, Enabled: true, Slot: 1,
+		WireGuard: &config.WireGuardOptions{Config: named, UseDNS: true}},
+		{ID: "M", Type: config.TypeWireGuard, Enabled: true, Slot: 2,
+			WireGuard: &config.WireGuardOptions{Config: strings.Replace(named, "vpn.example.com",
+				"missing.example.com", 1)}},
+		{ID: "B", Type: config.TypeWireGuard, Enabled: true, Slot: 3,
+			WireGuard: &config.WireGuardOptions{Config: "broken"}}},
+		config.Settings{ProbeTarget: "127.0.0.1:1", CheckInterval: 5, ConnectivityChecks: true})
+	status := waitState(t, manager, "W", StateUp)
+	require.Equal(t, "vpn.example.com:51820", status.Gateway, "a WireGuard outbound resolves its server")
+	require.Equal(t, "10.8.1.2/32", status.Address)
+	require.Equal(t, []string{"10.8.1.1"}, status.DNS)
+	require.Equal(t, -1, status.Latency)
+	status = waitState(t, manager, "M", StateFailed)
+	require.Contains(t, status.Message, "unexpected name 'missing.example.com'")
+	status = waitState(t, manager, "B", StateFailed)
+	require.Contains(t, status.Message, "wgconf.Parse failed")
+}

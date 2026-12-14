@@ -180,3 +180,28 @@ func TestStrip_QuickKeys(t *testing.T) {
 		"\nAllowedIPs = 0.0.0.0/0, 10.20.0.0/16\nAllowedIPs = 192.168.5.7\n"+
 		"Endpoint = vpn.example.com:51820\nPersistentKeepalive = 25\n", parsed.Strip())
 }
+
+func TestParse_PeersAndValues(t *testing.T) {
+	parsed, err := Parse(sampleConfig + "[Peer]\nPublicKey = " + sampleKey +
+		"\nEndpoint = [2001:db8::1]:51821\njc = 2\n")
+	require.NoError(t, err)
+	require.Equal(t, sampleKey, parsed.InterfaceValue("PrivateKey"))
+	require.Equal(t, "1300", parsed.InterfaceValue("mtu"))
+	require.Equal(t, "", parsed.InterfaceValue("Endpoint"))
+	require.Equal(t, "vpn.example.com:51820", parsed.PeerValue("ENDPOINT"))
+	require.Equal(t, []string{"Jc", "Jmin", "H1"}, parsed.AmneziaKeys())
+	peers := parsed.Peers()
+	require.Len(t, peers, 2)
+	require.Equal(t, "25", peers[0].PeerValue("PersistentKeepalive"))
+	require.Equal(t, []string{"0.0.0.0/0", "10.20.0.0/16", "192.168.5.7"}, peers[0].AllowedIPs())
+	require.Equal(t, "[2001:db8::1]:51821", peers[1].PeerValue("Endpoint"))
+	require.Equal(t, "", peers[1].PeerValue("PresharedKey"))
+	require.Empty(t, peers[1].AllowedIPs())
+	{
+		parsed, err := Parse("[Interface]\nPrivateKey = " + sampleKey + "\nAddress = 10.0.0.2\n" +
+			"[Peer]\nPublicKey = " + sampleKey + "\nEndpoint = 192.0.2.1:51820\n")
+		require.NoError(t, err)
+		require.Empty(t, parsed.AmneziaKeys())
+		require.Empty(t, Config{}.Peers())
+	}
+}

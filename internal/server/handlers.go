@@ -118,6 +118,9 @@ func redact(outbound config.Outbound) config.Outbound {
 		outbound.OpenVPN.Config, outbound.OpenVPN.Password = "", ""
 		outbound.OpenVPN.OTPKey, outbound.OpenVPN.KeyPassword = "", ""
 	}
+	if outbound.WireGuard != nil {
+		outbound.WireGuard.Config = ""
+	}
 	if outbound.AmneziaWG != nil {
 		outbound.AmneziaWG.Config = ""
 	}

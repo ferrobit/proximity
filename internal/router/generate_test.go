@@ -1016,3 +1016,35 @@ func TestGenerate_SSH(t *testing.T) {
 		"private-key-passphrase": "phrase", "host-key": []any{"ssh-ed25519 AAAA1",
 			"ssh-rsa AAAA2"}}}, result.Proxies)
 }
+
+func TestGenerate_WireGuard(t *testing.T) {
+	const key = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+	const other = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
+	snapshot := config.Default()
+	_, err := snapshot.AddOutbound(config.Outbound{Type: config.TypeWireGuard, Enabled: true,
+		WireGuard: &config.WireGuardOptions{Config: "[Interface]\nPrivateKey = " + key +
+			"\nAddress = 10.0.0.2/24, fd00::2/64\nMTU = 1380\n[Peer]\nPublicKey = " + other +
+			"\nPresharedKey = " + key + "\nAllowedIPs = 0.0.0.0/0\nEndpoint = wg.test:51820\n" +
+			"PersistentKeepalive = 25\n"}})
+	require.NoError(t, err)
+	snapshot.Outbounds = append(snapshot.Outbounds, config.Outbound{ID: "Two",
+		Type: config.TypeWireGuard, Enabled: true, Slot: 2, WireGuard: &config.WireGuardOptions{
+			Config: "[Interface]\nPrivateKey = " + key + "\nAddress = 10.1.0.2\n[Peer]\n" +
+				"PublicKey = " + key + "\nEndpoint = 192.0.2.1:51820\nAllowedIPs = 10.1.0.0/24\n" +
+				"[Peer]\nPublicKey = " + other + "\nEndpoint = [2001:db8::1]:443\n" +
+				"AllowedIPs = 10.2.0.0/24, 10.3.0.0/24\n"}})
+	data, warnings, err := Generate(snapshot, nil, Options{Socket: "socket"})
+	require.NoError(t, err)
+	require.Empty(t, warnings)
+	result := document{}
+	require.NoError(t, json.Unmarshal(data, &result))
+	require.Equal(t, []map[string]any{{"name": "WireGuard 1", "type": "wireguard", "udp": true,
+		"private-key": key, "ip": "10.0.0.2", "ipv6": "fd00::2", "mtu": 1380.0,
+		"persistent-keepalive": 25.0, "server": "wg.test", "port": 51820.0, "public-key": other,
+		"pre-shared-key": key, "allowed-ips": []any{"0.0.0.0/0"}}, {"name": "Two",
+		"type": "wireguard", "udp": true, "private-key": key, "ip": "10.1.0.2",
+		"peers": []any{map[string]any{"server": "192.0.2.1", "port": 51820.0, "public-key": key,
+			"allowed-ips": []any{"10.1.0.0/24"}}, map[string]any{"server": "2001:db8::1",
+			"port": 443.0, "public-key": other, "allowed-ips": []any{"10.2.0.0/24",
+				"10.3.0.0/24"}}}}}, result.Proxies)
+}

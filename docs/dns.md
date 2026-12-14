@@ -88,7 +88,7 @@ tab with `https://dns.corp.example/dns-query` works.
 
 ## Names in the settings
 
-A proxy server, an OpenVPN `remote`, an AmneziaWG `Endpoint`, a check target and a time
+A proxy server, an OpenVPN `remote`, a WireGuard or AmneziaWG `Endpoint`, a check target and a time
 server may be given by name. Proximity resolves them itself by the same rules, with three
 guarantees:
 

@@ -118,6 +118,11 @@ type OpenVPNOptions struct {
 	UseRoutes   bool   `json:"use_routes"`
 }
 
+type WireGuardOptions struct {
+	Config string `json:"config"`
+	UseDNS bool   `json:"use_dns"`
+}
+
 type AmneziaWGOptions struct {
 	Config    string `json:"config"`
 	UseDNS    bool   `json:"use_dns"`
@@ -156,6 +161,7 @@ type Outbound struct {
 	Hysteria2        *Hysteria2Options `json:"hysteria2,omitempty"`
 	SSH              *SSHOptions       `json:"ssh,omitempty"`
 	OpenVPN          *OpenVPNOptions   `json:"openvpn,omitempty"`
+	WireGuard        *WireGuardOptions `json:"wireguard,omitempty"`
 	AmneziaWG        *AmneziaWGOptions `json:"amneziawg,omitempty"`
 	Static           *StaticOptions    `json:"static,omitempty"`
 	Monitoring       *Monitoring       `json:"monitoring,omitempty"`
@@ -208,6 +214,7 @@ const (
 	TypeHysteria2 = "hysteria2"
 	TypeSSH       = "ssh"
 	TypeOpenVPN   = "openvpn"
+	TypeWireGuard = "wireguard"
 	TypeAmneziaWG = "amneziawg"
 	TypeStatic    = "static"
 )
@@ -274,7 +281,8 @@ const maxBandwidth = 100000
 const defaultSSHPort = 22
 
 var typeLabels = map[string]string{TypeHost: "HOST", TypeSocks5: "SOCKS5", TypeHTTP: "HTTP",
-	TypeHysteria2: "Hysteria2", TypeSSH: "SSH", TypeOpenVPN: "OpenVPN", TypeAmneziaWG: "AmneziaWG", TypeStatic: "Static"}
+	TypeHysteria2: "Hysteria2", TypeSSH: "SSH", TypeOpenVPN: "OpenVPN", TypeWireGuard: "WireGuard",
+	TypeAmneziaWG: "AmneziaWG", TypeStatic: "Static"}
 var reservedTargets = []string{TargetDirect, TargetReject, "REJECT-DROP", "PASS", "COMPATIBLE",
 	"GLOBAL"}
 var logLevels = []string{"silent", "error", "warning", "info", "debug"}
@@ -524,6 +532,11 @@ func (outbound *Outbound) normalize() {
 	} else if outbound.OpenVPN == nil {
 		outbound.OpenVPN = &OpenVPNOptions{}
 	}
+	if outbound.Type != TypeWireGuard {
+		outbound.WireGuard = nil
+	} else if outbound.WireGuard == nil {
+		outbound.WireGuard = &WireGuardOptions{UseDNS: true}
+	}
 	if outbound.Type != TypeAmneziaWG {
 		outbound.AmneziaWG = nil
 	} else if outbound.AmneziaWG == nil {
@@ -605,6 +618,9 @@ func (outbound *Outbound) validate() error {
 			return err
 		}
 		return outbound.Monitoring.validate()
+	case TypeWireGuard:
+		_, err := outbound.WireGuard.Setup()
+		return err
 	case TypeAmneziaWG:
 		if _, err := wgconf.Parse(outbound.AmneziaWG.Config); err != nil {
 			return fmt.Errorf("failed to check AmneziaWG configuration: %w", err)
@@ -758,6 +774,16 @@ func (options *AmneziaWGOptions) UnmarshalJSON(data []byte) error {
 		return fmt.Errorf("failed to decode AmneziaWG options: %w", err)
 	}
 	*options = AmneziaWGOptions(result)
+	return nil
+}
+
+func (options *WireGuardOptions) UnmarshalJSON(data []byte) error {
+	type plain WireGuardOptions
+	result := plain{UseDNS: true}
+	if err := json.Unmarshal(data, &result); err != nil {
+		return fmt.Errorf("failed to decode WireGuard options: %w", err)
+	}
+	*options = WireGuardOptions(result)
 	return nil
 }
 

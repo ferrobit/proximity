@@ -203,9 +203,10 @@
           </template>
           <StaticSites v-else-if="kind === 'static'" ref="sitesRef" :options="form.static" />
           <template v-else>
-            <a-form-item label="AmneziaWG configuration" :name="['amneziawg', 'config']" :rules="[{ required: true, message: 'Paste configuration or import it' }]">
+            <a-form-item :label="`${typeLabels[kind]} configuration`" :name="[kind, 'config']"
+              :rules="[{ required: true, message: 'Paste configuration or import it' }, ...(kind === 'wireguard' ? [{ validator: checkPlainWireGuard }] : [])]">
               <a-space style="margin-bottom: 8px" wrap>
-                <a-upload :before-upload="readText('amneziawg')" :show-upload-list="false" accept=".conf,.txt">
+                <a-upload :before-upload="readText(kind)" :show-upload-list="false" accept=".conf,.txt">
                   <a-button size="small"><template #icon><UploadOutlined /></template>Upload .conf file</a-button>
                 </a-upload>
                 <a-upload :before-upload="readCode" :show-upload-list="false" accept="image/*">
@@ -213,10 +214,12 @@
                 </a-upload>
                 <a-button size="small" @click="importKey"><template #icon><ImportOutlined /></template>Convert vpn:// key</a-button>
               </a-space>
-              <CodeEditor v-model:value="form.amneziawg.config" language="amneziawg" :height="300" placeholder="[Interface]&#10;PrivateKey = …&#10;Address = 10.8.1.2/32&#10;Jc = 4&#10;…&#10;[Peer]&#10;PublicKey = …&#10;Endpoint = host:port&#10;AllowedIPs = 0.0.0.0/0" />
+              <CodeEditor v-model:value="form[kind].config" language="amneziawg" :height="300"
+                :placeholder="wgPlaceholder" />
             </a-form-item>
-            <a-form-item label="Use DNS servers from configuration" extra="For domains routed to this outbound"><a-switch v-model:checked="form.amneziawg.use_dns" /></a-form-item>
-            <a-form-item label="Receive routes" extra="Keep a route with the networks of AllowedIPs, on while the connection is up"><a-switch v-model:checked="form.amneziawg.use_routes" /></a-form-item>
+            <a-form-item label="Use DNS servers from configuration" extra="For domains routed to this outbound"><a-switch v-model:checked="form[kind].use_dns" /></a-form-item>
+            <a-form-item v-if="kind === 'amneziawg'" label="Receive routes" extra="Keep a route with the networks of AllowedIPs, on while the connection is up"><a-switch v-model:checked="form.amneziawg.use_routes" /></a-form-item>
+            <a-alert v-else type="info" show-icon message="For your own WireGuard server or a home or office network. It runs inside the router, no extra process. If plain WireGuard does not connect from your network, use an AmneziaWG outbound." />
           </template>
         </a-tab-pane>
         <a-tab-pane v-if="kind === 'openvpn'" key="authentication" force-render>
@@ -242,7 +245,7 @@
           <template #tab><GlobalOutlined /> DNS</template>
           <a-alert type="info" show-icon style="margin-bottom: 16px">
             <template #message>
-              A domain of a route to this outbound is asked from the servers of this tab<span v-if="tunnel"> and from the DNS servers of the VPN
+              A domain of a route to this outbound is asked from the servers of this tab<span v-if="configDNS"> and from the DNS servers of the VPN
               (the switch on the {{ typeLabels[kind] }} tab)</span>, so the answer comes from where the traffic leaves.
               Without servers the default ones of Settings are asked. {{ carrierHints[carrierOf(kind, form)] }}
             </template>
@@ -303,6 +306,7 @@ import { api, id } from '../api'
 import { typeLabels } from '../format'
 import { idFrom, parseHysteria2, portsPattern } from '../hysteria2'
 import { hostKeyProblem } from '../ssh'
+import { amneziaKeys } from '../wireguard'
 import { carrierHints, carrierOf, checkServers, exitOptions, serversHint, splitServers } from '../dns'
 import CodeEditor from '../components/CodeEditor.vue'
 import StaticSites from '../components/StaticSites.vue'
@@ -314,7 +318,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['update:open', 'saved'])
 
-const shortLabels = { host: 'HOST', socks5: 'SOCKS5', http: 'HTTP', hysteria2: 'Hysteria2', ssh: 'SSH', openvpn: 'OpenVPN', amneziawg: 'AmneziaWG', static: 'Static' }
+const shortLabels = { host: 'HOST', socks5: 'SOCKS5', http: 'HTTP', hysteria2: 'Hysteria2', ssh: 'SSH', openvpn: 'OpenVPN', wireguard: 'WireGuard', amneziawg: 'AmneziaWG', static: 'Static' }
 const idPattern = /^$|^[A-Za-z0-9]([A-Za-z0-9 _.-]{0,46}[A-Za-z0-9_.-])?$/
 const ipPattern = /^$|^(\d{1,3}\.){3}\d{1,3}$|^[0-9a-fA-F:]+$/
 const hostPattern = /^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$|^[0-9a-fA-F:]+$/
@@ -339,6 +343,9 @@ const link = ref('')
 const sshAuth = ref('password')
 
 const tunnel = computed(() => props.kind === 'openvpn' || props.kind === 'amneziawg')
+const configDNS = computed(() => tunnel.value || props.kind === 'wireguard')
+const wgPlaceholder = computed(() => ['[Interface]', 'PrivateKey = …', 'Address = 10.8.1.2/32', ...(props.kind === 'amneziawg' ? ['Jc = 4', '…'] : []),
+  '[Peer]', 'PublicKey = …', 'Endpoint = host:port', 'AllowedIPs = 0.0.0.0/0'].join('\n'))
 const authFields = ['username', 'password', 'otp_key', 'otp_mode', 'key_password']
 const verboseHint = computed(() => tunnel.value ? 'Detailed debug log: Proximity messages, traced connections and maximum verbosity of the tunnel' : 'Detailed debug log: Proximity messages and traced connections')
 const autostartHint = 'Off: after the router starts the outbound stays stopped until Start. An outbound that was stopped or failed is not started again.'
@@ -363,6 +370,7 @@ function defaults(kind) {
     ssh: { server: '', port: 22, username: '', password: '', private_key: '', private_key_passphrase: '', host_key: '' },
     http: { server: '', port: 3128, single: true, https_server: '', https_port: 3128, ftp_server: '', ftp_port: 3128, username: '', password: '', tls: false, skip_cert_verify: false },
     openvpn: { config: '', username: '', password: '', otp_key: '', otp_mode: 'challenge', key_password: '', use_dns: true, use_routes: false },
+    wireguard: { config: '', use_dns: true },
     amneziawg: { config: '', use_dns: true, use_routes: false },
     static: { sites: [] },
     monitoring: { enabled: true, interval: 30, timeout: 5, retries: 3, target: '1.1.1.1:443' },
@@ -408,7 +416,7 @@ function readText(target) {
 
 async function convert(text) {
   try {
-    form.amneziawg.config = (await api.post('/api/import/amneziawg', { text })).config
+    form[props.kind].config = (await api.post('/api/import/amneziawg', { text })).config
     message.success('Configuration imported')
   } catch (error) {
     message.error(error.message)
@@ -460,8 +468,13 @@ function applyLink() {
   }
 }
 
+async function checkPlainWireGuard(_, text) {
+  const keys = amneziaKeys(text)
+  if (keys.length) throw new Error(`AmneziaWG keys (${keys.join(', ')}): use an AmneziaWG outbound for this configuration`)
+}
+
 function importKey() {
-  const text = form.amneziawg.config.trim()
+  const text = form[props.kind].config.trim()
   if (!text.startsWith('vpn://')) {
     Modal.info({ title: 'Convert vpn:// key', content: 'Paste the Amnezia key (vpn://…) into the configuration field and press this button again.' })
     return

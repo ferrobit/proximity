@@ -81,7 +81,7 @@ import { message } from 'ant-design-vue'
 import {
   BarChartOutlined, BugOutlined, CloudServerOutlined, DeleteOutlined, DownOutlined, EditOutlined, ExportOutlined,
   FileTextOutlined, GlobalOutlined, HolderOutlined, LockOutlined, PauseCircleOutlined, PlayCircleOutlined,
-  PlusOutlined, ReloadOutlined, SafetyCertificateOutlined, SendOutlined, SyncOutlined, ContainerOutlined, ThunderboltOutlined, CodeOutlined
+  PlusOutlined, ReloadOutlined, SafetyCertificateOutlined, SafetyOutlined, SendOutlined, SyncOutlined, ContainerOutlined, ThunderboltOutlined, CodeOutlined
 } from '@ant-design/icons-vue'
 import { api, canEdit, id } from '../api'
 import { useRowDrag } from '../rowDrag'
@@ -96,7 +96,7 @@ import TrafficCell from '../components/TrafficCell.vue'
 import LogView from '../components/LogView.vue'
 import OutboundDialog from './OutboundDialog.vue'
 
-const typeIcons = { host: GlobalOutlined, socks5: SendOutlined, http: CloudServerOutlined, hysteria2: ThunderboltOutlined, ssh: CodeOutlined, openvpn: LockOutlined, amneziawg: SafetyCertificateOutlined, static: ContainerOutlined }
+const typeIcons = { host: GlobalOutlined, socks5: SendOutlined, http: CloudServerOutlined, hysteria2: ThunderboltOutlined, ssh: CodeOutlined, openvpn: LockOutlined, wireguard: SafetyOutlined, amneziawg: SafetyCertificateOutlined, static: ContainerOutlined }
 const columns = [
   { title: '', key: 'order', width: 44 },
   { title: 'Enabled', key: 'enabled', width: 80 },

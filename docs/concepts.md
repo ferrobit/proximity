@@ -30,7 +30,7 @@ flowchart LR
     Core -- "starts, answers prompts,<br/>monitors" --> OVPN
     Core -- "starts, configures,<br/>monitors" --> AWG
     Mihomo -- "HOST Network" --> ISP(("ISP"))
-    Mihomo -- "SOCKS5 / HTTP / Hysteria2 / SSH" --> Proxy(("Proxy servers"))
+    Mihomo -- "SOCKS5 / HTTP / Hysteria2 / SSH / WireGuard" --> Proxy(("Proxy servers"))
     Mihomo -- "routing-mark" --> OVPN --> VPN1(("OpenVPN server"))
     Mihomo -- "routing-mark" --> AWG --> VPN2(("AmneziaWG server"))
 ```
@@ -49,6 +49,7 @@ How each outbound type is connected to mihomo:
 | Hysteria2 | proxy `hysteria2` (QUIC over UDP, TCP and UDP traffic) |
 | SSH | proxy `ssh` (TCP forwarding of the SSH server, TCP only) |
 | OpenVPN | `openvpn` process on interface `proximity_o<N>` + `direct` with `routing-mark` |
+| WireGuard | proxy `wireguard` (WireGuard inside mihomo, no process and no interface) |
 | AmneziaWG | `amneziawg-go` on interface `proximity_a<N>` + `direct` with `routing-mark` |
 | Static Sites | proxy `http` to the local web server of Proximity on `127.0.0.1` (user `static<N>`): it answers every host with the files of its site, HTTPS with certificates of an own CA |
 

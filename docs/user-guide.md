@@ -13,8 +13,12 @@ A tour of every page of the Proximity web UI (<http://localhost:8899>).
   - [HOST Network](#host-network)
   - [SOCKS5 Proxy](#socks5-proxy)
   - [HTTP Proxy](#http-proxy)
+  - [Hysteria2](#hysteria2)
+  - [SSH](#ssh)
   - [OpenVPN](#openvpn)
+  - [WireGuard](#wireguard)
   - [AmneziaWG](#amneziawg)
+  - [Static Sites](#static-sites)
   - [Monitoring](#monitoring)
   - [Connection log](#connection-log)
 - [Routes](#routes)
@@ -173,7 +177,7 @@ A stopped or failed outbound keeps its state after a container restart: it is no
 again until **Start** or **Restart** is pressed (or its settings change, for a failed one).
 The log is kept too, so the reason of the last failure stays visible.
 
-**Add outbound** opens a menu with the eight types:
+**Add outbound** opens a menu with the nine types:
 
 ![Add outbound menu](images/outbound-add-menu.png)
 
@@ -308,6 +312,36 @@ Directives that would break Proximity's control (`dev`, `up`, `script-security`,
 `management` …) are removed automatically. With **Receive routes** on, the routes pushed by
 the server appear in Routes as **Routes of OpenVPN N**.
 
+### WireGuard
+
+For a WireGuard server of your own, or for a home or office network that has one (a router
+with WireGuard, a NAS, a VPS). It runs inside the router: no extra program and no network
+interface, so it is lighter than AmneziaWG. If plain WireGuard does not connect from your
+network (the server never answers), use an [AmneziaWG](#amneziawg) outbound with a server
+that supports it.
+
+- **Upload .conf file** or paste the configuration as the WireGuard app or the server gives
+  it; **Scan QR code from image** and **Convert vpn:// key** work as for AmneziaWG. A
+  configuration with AmneziaWG keys (`Jc`, `Jmin`, `Jmax`, `S1`–`S4`, `H1`–`H4`,
+  `I1`–`I5`) is refused: put it into an AmneziaWG outbound.
+- **Use DNS servers from configuration** (on for a new outbound) — the `DNS =` servers
+  answer for the domains routed to this outbound, through the tunnel: names that exist only
+  in the home or office network work.
+
+From the configuration Proximity takes `PrivateKey`, the first IPv4 and the first IPv6
+address of `Address`, `MTU` (default 1408) and, of every `[Peer]`, `PublicKey`,
+`PresharedKey`, `Endpoint` (an address or a name), `AllowedIPs` and `PersistentKeepalive`
+(the first one set applies to all peers). With one peer everything sent to this outbound
+goes to it, whatever its `AllowedIPs`; with several peers each needs `AllowedIPs` and gets
+those networks. Which traffic comes here is decided by the routes, as for any outbound:
+there is no *Receive routes* switch. `Table`, `PostUp` and the other wg-quick commands are
+ignored. Ping does not go through it, as through a proxy.
+
+The state check only resolves the name of the server: a WireGuard server answers nothing
+but a handshake with a known key, so a server that is down keeps the state good while
+connections through it time out. A [fallback](#fallbacks) with a health check by URL
+notices it.
+
 ### AmneziaWG
 
 ![AmneziaWG outbound](images/outbound-amneziawg.png)
@@ -381,11 +415,11 @@ What an outbound can carry:
 
 | Outbound | DNS through it |
 |---|---|
-| HOST, OpenVPN, AmneziaWG, SOCKS5 with *UDP relay* | Everything: UDP and TCP |
+| HOST, OpenVPN, WireGuard, AmneziaWG, SOCKS5 with *UDP relay* | Everything: UDP and TCP |
 | SOCKS5 without *UDP relay*, HTTP proxy | No UDP. A server given by address is asked over TCP (`8.8.8.8` works as `tcp://8.8.8.8`); `udp://` and `quic://` servers are skipped with a warning. Many HTTP proxies open only port 443: use DNS over HTTPS then |
 
-- A VPN outbound asks the servers of the VPN (the switch on its *OpenVPN* / *AmneziaWG*
-  tab) together with the servers of this tab. All servers of an outbound are asked at
+- A VPN outbound asks the servers of the VPN (the switch on its *OpenVPN* / *WireGuard* /
+  *AmneziaWG* tab) together with the servers of this tab. All servers of an outbound are asked at
   once, the first answer wins.
 - The domains of a route to a **fallback** are asked where its first working outbound asks.
 - A domain is bound by `DOMAIN`, `DOMAIN-SUFFIX`, `GEOSITE`, `DOMAIN-KEYWORD`,
@@ -403,7 +437,7 @@ What an outbound can carry:
   servers given by name and fake-IP, is in [DNS](dns.md).
 
 **Names in the settings.** A proxy server, a `remote` of an OpenVPN configuration, an
-`Endpoint` of AmneziaWG, a check target and a time server may be given by name. Proximity
+`Endpoint` of WireGuard or AmneziaWG, a check target and a time server may be given by name. Proximity
 resolves such a name itself, by the same rules: through the DNS servers of the route that
 takes its domain, otherwise through the default servers. Two things are guaranteed:
 
@@ -929,7 +963,7 @@ far away.
 | `summary.txt` | Version, uptime, host network and capture, router state and failure, warnings, problems of the settings file, DNS servers of the host and the file they came from, clock, every outbound and inbound with its state |
 | `status.json` | The same and more for a program: states, traffic, unreachable routes |
 | `checks.txt` | Every DNS server of the host asked right now (through `DIRECT` of the router when it runs), `example.com` through the router and through the resolver of the container |
-| `config.json` | The configuration; passwords, user names of proxies and VPNs, keys, the inline blocks of OpenVPN profiles, `PrivateKey` and `PresharedKey` of AmneziaWG and password hashes are replaced with `<redacted>` |
+| `config.json` | The configuration; passwords, user names of proxies and VPNs, keys, the inline blocks of OpenVPN profiles, `PrivateKey` and `PresharedKey` of WireGuard and AmneziaWG and password hashes are replaced with `<redacted>` |
 | `router.json` | The configuration of mihomo with passwords, user names and secrets replaced |
 | `network.txt` | `ip address`, `ip rule`, `ip route show table all` (IPv4 and IPv6), `iptables -S` and `ip6tables -S` of the tables filter, nat and mangle, `ipset list -t` |
 | `host-files.txt` | The files with the DNS servers of the host (`/run/NetworkManager/…`, `/etc/resolv.conf`, `/run/systemd/resolve/resolv.conf`), `/etc/hosts`, `ip_forward` |

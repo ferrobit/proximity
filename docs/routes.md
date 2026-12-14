@@ -228,8 +228,8 @@ For domain rules the name is resolved by the side that owns the target:
 |---|---|
 | An outbound with its own servers (tab **DNS**) | those servers, through the outbound or through the exit chosen there |
 | SOCKS5 / HTTP proxy | the proxy server (the domain is sent as is) |
-| OpenVPN / AmneziaWG with *Use DNS servers…* enabled | DNS servers of the tunnel, through the tunnel |
-| OpenVPN / AmneziaWG without it, HOST, `DIRECT` | system DNS of the container |
+| OpenVPN / WireGuard / AmneziaWG with *Use DNS servers…* enabled | DNS servers of the tunnel, through the tunnel |
+| OpenVPN / WireGuard / AmneziaWG without it, HOST, `DIRECT` | system DNS of the container |
 
 In transparent mode (Linux) host DNS queries are intercepted and answered with fake IPs,
 so the real resolution happens only when the connection is made — by the target above.

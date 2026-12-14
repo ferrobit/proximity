@@ -211,6 +211,7 @@ func (outbound *Outbound) Carrier() string {
 
 func (outbound *Outbound) UsesDNS() bool {
 	return (outbound.OpenVPN != nil && outbound.OpenVPN.UseDNS) ||
+		(outbound.WireGuard != nil && outbound.WireGuard.UseDNS) ||
 		(outbound.AmneziaWG != nil && outbound.AmneziaWG.UseDNS)
 }
 
@@ -231,6 +232,10 @@ func (outbound *Outbound) Hosts() []string {
 		result = append(result, outbound.SSH.Server)
 	case TypeOpenVPN:
 		result = OpenVPNHosts(outbound.OpenVPN.Config)
+	case TypeWireGuard:
+		if parsed, err := wgconf.Parse(outbound.WireGuard.Config); err == nil {
+			result = parsed.EndpointHosts()
+		}
 	case TypeAmneziaWG:
 		if parsed, err := wgconf.Parse(outbound.AmneziaWG.Config); err == nil {
 			result = parsed.EndpointHosts()
