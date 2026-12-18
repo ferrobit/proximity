@@ -790,6 +790,8 @@ is the stand `latency` ([development](development.md)).
 
 ## Statics
 
+![Statics](images/statics.png)
+
 A static site is answered by Proximity itself, as a web server: a program asks
 `http://stub.example/`, the route of the site sends the connection here, and the page
 comes from the files of the site whose host matches. Use it for stubs of internal services,
@@ -811,6 +813,8 @@ site, 🧹 resets its counters, 🗑️ deletes it with its route. **CA certific
 the certificate of the Proximity CA (see HTTPS below).
 
 **Add site** opens the dialog:
+
+![Static site dialog](images/static-dialog.png)
 
 1. **ID** — empty gives `Site N`.
 2. **HTTPS** — off by default: the site speaks plain HTTP only.

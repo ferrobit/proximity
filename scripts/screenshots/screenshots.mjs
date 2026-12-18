@@ -24,6 +24,7 @@ const shots = [
   { file: 'route-editor-ip', kind: 'route', name: 'Office networks' },
   { file: 'fallback-dialog', kind: 'fallback', name: 'Streaming' },
   { file: 'router-config', kind: 'config', line: 'listeners:' },
+  { file: 'static-dialog', kind: 'site', name: 'Docs' },
   { file: 'dashboard', kind: 'dashboard', live: true },
   { file: 'throughput', kind: 'chart', live: true },
   { file: 'connection-map', kind: 'map', live: true },
@@ -34,6 +35,7 @@ const shots = [
   { file: 'routes', kind: 'page', section: 'routes', live: true },
   { file: 'fallbacks', kind: 'element', section: 'routes', selector: '.fallbacks', live: true },
   { file: 'inbounds', kind: 'element', section: 'inbounds', selector: '.content > div', padding: 24, live: true },
+  { file: 'statics', kind: 'page', section: 'statics', live: true },
   { file: 'settings', kind: 'settings', live: true },
   { file: 'dashboard-dark', kind: 'dashboard', dark: true, live: true },
   { file: 'outbounds-dark', kind: 'page', section: 'outbounds', dark: true, live: true },
@@ -166,6 +168,11 @@ const takers = {
     await openDialog(stage, 'routes', shot.name)
     await stage.page.waitForSelector('.rule-collapse .ant-collapse-header')
     await stage.page.click('.rule-collapse .ant-collapse-header')
+    return shootDialog(stage)
+  },
+  async site(stage, shot) {
+    await openDialog(stage, 'statics', shot.name)
+    await stage.page.waitForSelector('.ant-modal-content .ant-table-row')
     return shootDialog(stage)
   },
   async fallback(stage, shot) {

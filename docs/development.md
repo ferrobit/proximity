@@ -248,8 +248,8 @@ picture in other bytes (another browser version, added metadata) is left as it i
 
 | Group | Pictures | Behaviour |
 |---|---|---|
-| `static` | `outbound-general`, `outbound-socks5`, `outbound-http`, `outbound-host`, `outbound-openvpn`, `outbound-openvpn-auth`, `outbound-monitoring`, `outbound-amneziawg`, `inbound-openvpn`, `inbound-users`, `inbound-export`, `route-dialog`, `route-editor-ip`, `fallback-dialog`, `router-config` | dialogs; the page behind is hidden, the same UI gives the same pixels on the same machine |
-| `live` | `setup`, `dashboard`, `dashboard-dark`, `throughput`, `connection-map`, `connection-map-dark`, `connection-map-popover`, `outbounds`, `outbounds-dark`, `outbound-add-menu`, `outbound-log`, `routes`, `fallbacks`, `inbounds`, `settings` | states, traffic, time and logs: differ in every run, so every run rewrites them |
+| `static` | `outbound-general`, `outbound-socks5`, `outbound-http`, `outbound-host`, `outbound-openvpn`, `outbound-openvpn-auth`, `outbound-monitoring`, `outbound-amneziawg`, `inbound-openvpn`, `inbound-users`, `inbound-export`, `route-dialog`, `route-editor-ip`, `fallback-dialog`, `router-config`, `static-dialog` | dialogs; the page behind is hidden, the same UI gives the same pixels on the same machine |
+| `live` | `setup`, `dashboard`, `dashboard-dark`, `throughput`, `connection-map`, `connection-map-dark`, `connection-map-popover`, `outbounds`, `outbounds-dark`, `outbound-add-menu`, `outbound-log`, `routes`, `fallbacks`, `inbounds`, `statics`, `settings` | states, traffic, time and logs: differ in every run, so every run rewrites them |
 
 Live pictures wait until the stand has 5 minutes of traffic (the charts show 5 minutes),
 so a full run takes about 7 minutes; the static group takes about 1.5 minutes. Fonts

@@ -79,6 +79,32 @@
       "golang.org",
       "example.net"
     ],
+    "statics": [
+      {
+        "host": "docs.corp.example",
+        "path": "/",
+        "pause": [
+          2,
+          6
+        ]
+      },
+      {
+        "host": "cdn.docs.corp.example",
+        "path": "/style.css",
+        "pause": [
+          3,
+          9
+        ]
+      },
+      {
+        "host": "api.corp.example",
+        "path": "/v1/status",
+        "pause": [
+          4,
+          12
+        ]
+      }
+    ],
     "unreachable": [
       "jira.corp.example:81",
       "10.213.77.200:80",
@@ -452,6 +478,59 @@
         "name": "victor",
         "role": "user",
         "password": "Viewer-pass-1"
+      }
+    ],
+    "statics": [
+      {
+        "id": "Docs",
+        "enabled": true,
+        "https": true,
+        "hosts": [
+          "docs.corp.example",
+          "*.docs.corp.example"
+        ],
+        "files": [
+          {
+            "path": "/index.html",
+            "type": "",
+            "status": 200,
+            "text": "<!doctype html>\n<html>\n<head><title>Corp docs</title><link rel=\"stylesheet\" href=\"/style.css\"></head>\n<body><h1>Corp docs</h1><p>Local copy of the handbook.</p></body>\n</html>\n"
+          },
+          {
+            "path": "/style.css",
+            "type": "",
+            "status": 200,
+            "text": "body { font-family: sans-serif; margin: 2em; }\nh1 { color: #1677ff; }\n"
+          },
+          {
+            "path": "/assets/logo.svg",
+            "type": "",
+            "status": 200,
+            "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\"><circle cx=\"8\" cy=\"8\" r=\"7\" fill=\"#1677ff\"/></svg>\n"
+          },
+          {
+            "path": "*",
+            "type": "text/html",
+            "status": 404,
+            "text": "<!doctype html>\n<h1>Not found</h1>\n"
+          }
+        ]
+      },
+      {
+        "id": "API stub",
+        "enabled": true,
+        "https": false,
+        "hosts": [
+          "api.corp.example"
+        ],
+        "files": [
+          {
+            "path": "*",
+            "type": "application/json",
+            "status": 503,
+            "text": "{\"error\": \"maintenance\", \"retry_after\": 600}\n"
+          }
+        ]
       }
     ]
   },

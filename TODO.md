@@ -105,9 +105,11 @@
     site), the connection map, a backup of a few MB through the UI. A stand in
     `scripts/stands/static/` with curl through the proxy port and through capture, HTTP
     with HTTPS off, HTTPS with the CA.
-- [ ] **Retake `outbound-add-menu.png`, add `statics.png`**
-  - The menu has eight types again (static sites left it); the user guide section
-    *Statics* has no picture yet: add `statics` to `scripts/screenshots.sh`.
+- [x] **Take `statics.png` and `static-dialog.png`**
+  - Done 2026-12-18: the pictures are in `scripts/screenshots/screenshots.mjs`, the seed
+    has two sites (`Docs` with HTTPS, `API stub` with a 503 JSON answer) and traffic to
+    them; the user guide links them. Taken with `scripts/screenshots.sh` together with the
+    other live pictures (`outbound-add-menu.png` now shows eight types).
 - [x] **Statics: static sites as their own section**
   - Done 2026-12-18: sites left the outbounds and became the section *Statics* (next to
     Inbounds): `config.Statics` (`statics` in `proximity.json` and backups, version 12),

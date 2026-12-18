@@ -44,6 +44,18 @@ export class Client {
   }
 
   // NOTE: A new outbound or inbound is known to the control loop a moment after the answer.
+  async store(text) {
+    const response = await fetch(`${this.base}/api/static/files`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream', 'X-Requested-With': 'screenshots', Cookie: this.cookie },
+      body: text
+    })
+    if (response.status !== 200) {
+      throw new Error(`POST ${this.base}/api/static/files failed (${response.status}): ${(await response.text()).trim()}`)
+    }
+    return response.json()
+  }
+
   async retry(method, target, body) {
     for (let attempt = 0; ; attempt++) {
       try {
@@ -106,6 +118,13 @@ export async function seedMain(main, seed, tunnelConfig) {
   await main.addMissing('routes', seed.main.routes)
   await main.call('PUT', '/api/routes/default', { target: seed.main.default_target })
   await main.addMissing('inbounds', seed.main.inbounds)
+  const statics = []
+  for (const site of seed.main.statics) {
+    const files = []
+    for (const { text, ...file } of site.files) files.push({ ...file, ...(await main.store(text)) })
+    statics.push({ ...site, files })
+  }
+  await main.addMissing('statics', statics)
   const users = (await main.call('GET', '/api/users')).map((item) => item.name)
   for (const item of seed.main.users) {
     if (!users.includes(item.name)) await main.call('POST', '/api/users', { ...item, confirm: item.password })
@@ -192,7 +211,8 @@ async function repeat(state, low, high, action) {
 }
 
 // NOTE: The traffic goes through the proxy port and the SOCKS5 inbound of the main instance
-// to names that the routes send to different outbounds; all names lead to the far side.
+// to names that the routes send to different outbounds; all names lead to the far side,
+// except the hosts of the static sites, which the main instance answers itself.
 export async function startTraffic(peer, seed, proxy, socks) {
   const page = await (await fetch(`${peer.base}/`)).text()
   const large = `/${page.match(/assets\/[^"]+\.js/)[0]}`
@@ -207,6 +227,9 @@ export async function startTraffic(peer, seed, proxy, socks) {
   }
   for (const host of seed.traffic.held) {
     repeat(state, 1, 6, () => holdThroughProxy(proxy, site(host), between(4, 25) * 1000))
+  }
+  for (const flow of seed.traffic.statics) {
+    repeat(state, flow.pause[0], flow.pause[1], () => requestThroughProxy(proxy, flow.host, flow.path))
   }
   for (const target of seed.traffic.unreachable) requestThroughProxy(proxy, target, '/')
   return state
