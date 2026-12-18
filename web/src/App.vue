@@ -128,7 +128,7 @@
 import { computed, h, onMounted, onUnmounted, reactive, ref, watch, watchEffect } from 'vue'
 import { Button, message, notification, theme as antTheme } from 'ant-design-vue'
 import {
-  ArrowDownOutlined, ArrowUpOutlined, DashboardOutlined, ExclamationCircleFilled, ExportOutlined, GatewayOutlined,
+  ArrowDownOutlined, ArrowUpOutlined, ContainerOutlined, DashboardOutlined, ExclamationCircleFilled, ExportOutlined, GatewayOutlined,
   ImportOutlined, KeyOutlined, LoginOutlined, LogoutOutlined, SettingOutlined, SwapOutlined, ToolOutlined, UserOutlined
 } from '@ant-design/icons-vue'
 import { api, events, isAdmin, loadSession, metrics, session } from './api'
@@ -144,6 +144,7 @@ import Dashboard from './views/Dashboard.vue'
 import Outbounds from './views/Outbounds.vue'
 import Routes from './views/Routes.vue'
 import Inbounds from './views/Inbounds.vue'
+import Statics from './views/Statics.vue'
 import Settings from './views/Settings.vue'
 import Tools from './views/Tools.vue'
 
@@ -152,6 +153,7 @@ const sections = [
   { key: 'outbounds', title: 'Outbounds', icon: ExportOutlined, view: Outbounds, level: 1 },
   { key: 'routes', title: 'Routes', icon: SwapOutlined, view: Routes, level: 1 },
   { key: 'inbounds', title: 'Inbounds', icon: ImportOutlined, view: Inbounds, level: 1 },
+  { key: 'statics', title: 'Statics', icon: ContainerOutlined, view: Statics, level: 1 },
   { key: 'tools', title: 'Tools', icon: ToolOutlined, view: Tools, level: 2 },
   { key: 'settings', title: 'Settings', icon: SettingOutlined, view: Settings, level: 1 }
 ]

@@ -953,12 +953,13 @@ func TestUsed_Targets(t *testing.T) {
 
 func TestGenerate_Static(t *testing.T) {
 	snapshot := config.Default()
-	added, err := snapshot.AddOutbound(config.Outbound{Type: config.TypeStatic, Enabled: true,
-		Static: &config.StaticOptions{Sites: []config.StaticSite{{
-			Hosts: []string{"stub.test"}}}}})
+	_, err := snapshot.AddStatic(config.Static{ID: "Stub", Enabled: true,
+		Hosts: []string{"stub.test", "*.stub.test", "*"}})
 	require.NoError(t, err)
-	_, err = snapshot.AddRoute(config.Route{Directive: "DOMAIN-SUFFIX", Target: added.ID,
-		Enabled: true, Params: []string{"stub.test"}})
+	_, err = snapshot.AddStatic(config.Static{ID: "Off", Hosts: []string{"off.test"}})
+	require.NoError(t, err)
+	_, err = snapshot.AddRoute(config.Route{Directive: "IP-CIDR", Target: "Stub",
+		Enabled: true, Params: []string{"10.1.2.3/32"}})
 	require.NoError(t, err)
 	data, warnings, err := Generate(snapshot, nil, Options{Socket: "socket", StaticPort: 17000,
 		StaticSecret: "secret"})
@@ -966,10 +967,12 @@ func TestGenerate_Static(t *testing.T) {
 	require.Empty(t, warnings)
 	result := document{}
 	require.NoError(t, json.Unmarshal(data, &result))
-	require.Equal(t, []map[string]any{{"name": "Static 1", "type": "http", "server": "127.0.0.1",
-		"port": 17000.0, "username": "static" + fmt.Sprint(added.Slot), "password": "secret"}}, result.Proxies)
-	require.Equal(t, []string{"DOMAIN-SUFFIX,stub.test,Static 1", "MATCH,DIRECT"}, result.Rules)
-	require.Equal(t, []link.PingRule{{Allow: true}}, Ping(snapshot, nil, nil))
+	require.Equal(t, []map[string]any{{"name": "Stub", "type": "http", "server": "127.0.0.1",
+		"port": 17000.0, "username": "Stub", "password": "secret"}}, result.Proxies)
+	require.Equal(t, []string{"DOMAIN-WILDCARD,stub.test,Stub", "DOMAIN-WILDCARD,*.stub.test,Stub",
+		"IP-CIDR,10.1.2.3/32,Stub", "MATCH,DIRECT"}, result.Rules)
+	require.Equal(t, []link.PingRule{{Prefix: netip.MustParsePrefix("10.1.2.3/32")}, {Allow: true}},
+		Ping(snapshot, nil, nil))
 }
 
 func TestGenerate_Hysteria2(t *testing.T) {

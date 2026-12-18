@@ -32,8 +32,8 @@ export function duration(seconds) {
   return `${minutes}m ${seconds % 60}s`
 }
 
-export const typeLabels = { host: 'HOST Network', socks5: 'SOCKS5 Proxy', http: 'HTTP Proxy', hysteria2: 'Hysteria2', ssh: 'SSH', openvpn: 'OpenVPN', wireguard: 'WireGuard', amneziawg: 'AmneziaWG', static: 'Static Sites' }
-export const typeColors = { host: 'blue', socks5: 'purple', http: 'geekblue', hysteria2: 'volcano', ssh: 'lime', openvpn: 'orange', wireguard: 'gold', amneziawg: 'magenta', static: 'cyan' }
+export const typeLabels = { host: 'HOST Network', socks5: 'SOCKS5 Proxy', http: 'HTTP Proxy', hysteria2: 'Hysteria2', ssh: 'SSH', openvpn: 'OpenVPN', wireguard: 'WireGuard', amneziawg: 'AmneziaWG' }
+export const typeColors = { host: 'blue', socks5: 'purple', http: 'geekblue', hysteria2: 'volcano', ssh: 'lime', openvpn: 'orange', wireguard: 'gold', amneziawg: 'magenta' }
 export const inboundLabels = { socks5: 'SOCKS5', openvpn: 'OpenVPN' }
 export const inboundColors = { socks5: 'purple', openvpn: 'orange' }
 export const stateLabels = { up: 'good', connecting: 'connecting', reconnecting: 'reconnecting', down: 'down', failed: 'failed', disabled: 'disabled', stopped: 'stopped' }
@@ -50,11 +50,13 @@ export const targetLabel = (id) => builtinNames[id] || id
 export const targetOptions = (targets) => [
   { label: 'Built-in', options: targets.filter((item) => item.kind === 'builtin').map(targetOption) },
   { label: 'Outbounds', options: targets.filter((item) => item.kind === 'outbound').map(targetOption) },
-  { label: 'Fallbacks', options: targets.filter((item) => item.kind === 'fallback').map(targetOption) }
+  { label: 'Fallbacks', options: targets.filter((item) => item.kind === 'fallback').map(targetOption) },
+  { label: 'Statics', options: targets.filter((item) => item.kind === 'static').map(targetOption) }
 ]
 
+// NOTE: A fallback chooses among outbounds: fallbacks and static sites are not members.
 export const memberOptions = (targets, chosen) => targetOptions(targets.filter((item) => !chosen.includes(item.id)))
-  .filter((group) => group.label !== 'Fallbacks' && group.options.length)
+  .filter((group) => group.label !== 'Fallbacks' && group.label !== 'Statics' && group.options.length)
 
 export function aliveMember(fallback, tones) {
   return fallback.outbounds.find((member) => member === 'DIRECT' || (member === 'REJECT' && !fallback.health_check) ||

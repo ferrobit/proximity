@@ -14,6 +14,7 @@ type Backup struct {
 	Fallbacks []Fallback        `json:"fallbacks"`
 	Routes    []Route           `json:"routes"`
 	Inbounds  []Inbound         `json:"inbounds"`
+	Statics   []Static          `json:"statics"`
 	Files     map[string]string `json:"files,omitempty"`
 	Legacy
 }
@@ -25,7 +26,7 @@ func (config *Config) Export(created time.Time) Backup {
 	return Backup{Format: BackupFormat, Version: clone.Version,
 		Created: created.UTC().Format(time.RFC3339), Settings: clone.Settings,
 		Outbounds: clone.Outbounds, Fallbacks: clone.Fallbacks, Routes: clone.Routes,
-		Inbounds: clone.Inbounds}
+		Inbounds: clone.Inbounds, Statics: clone.Statics}
 }
 
 func (config *Config) Import(backup Backup, settings bool) error {
@@ -36,7 +37,7 @@ func (config *Config) Import(backup Backup, settings bool) error {
 	}
 	source := Config{Version: backup.Version, Settings: backup.Settings,
 		Outbounds: backup.Outbounds, Fallbacks: backup.Fallbacks, Routes: backup.Routes,
-		Inbounds: backup.Inbounds, Legacy: backup.Legacy}
+		Inbounds: backup.Inbounds, Statics: backup.Statics, Legacy: backup.Legacy}
 	source.adopt()
 	source = source.Clone()
 	for index := range source.Routes {
@@ -48,7 +49,9 @@ func (config *Config) Import(backup Backup, settings bool) error {
 			source.Routes[index].Key = key
 		}
 	}
-	if source.migrate(); !settings {
+	if err := source.migrate(); err != nil {
+		return err
+	} else if !settings {
 		target := source.Settings.DefaultTarget
 		source.Settings = config.Settings
 		source.Settings.DefaultTarget = target
@@ -67,6 +70,7 @@ func (config *Config) Import(backup Backup, settings bool) error {
 	if backup.Version >= inboundVersion {
 		config.Inbounds = source.Inbounds
 	}
+	config.Statics = source.Statics
 	return nil
 }
 

@@ -2,6 +2,7 @@ package sites
 
 import (
 	"bufio"
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
@@ -9,6 +10,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -91,68 +93,118 @@ func TestServer_Serves(t *testing.T) {
 	index, page, stub := store(t, server, "<h1>A</h1>"), store(t, server, "page"),
 		store(t, server, `{"ok":false}`)
 	other := store(t, server, "other")
-	server.Apply([]config.Outbound{{Type: config.TypeStatic, Slot: 1, Enabled: true,
-		Static: &config.StaticOptions{Sites: []config.StaticSite{
-			{Hosts: []string{"a.test", "*.a.test"}, Files: []config.StaticFile{
-				{Path: "/", Status: 200, Hash: index}, {Path: "/docs/index.html", Status: 200,
-					Hash: page},
-				{Path: "/api", Type: "application/json", Status: 503, Hash: stub, Size: 12}}},
-			{Hosts: []string{"*"}, Files: []config.StaticFile{
-				{Path: "*", Status: 200, Hash: other}}}}}},
-		{Type: config.TypeStatic, Slot: 2, Static: &config.StaticOptions{}}})
-	user := Username(1)
-	response, body := fetch(t, server, user, "a.test:80", nil, get("a.test", "/"))
+	server.Apply([]config.Static{{ID: "A", Enabled: true, HTTPS: true,
+		Hosts: []string{"a.test", "*.a.test"}, Files: []config.StaticFile{
+			{Path: "/", Status: 200, Hash: index}, {Path: "/docs/index.html", Status: 200,
+				Hash: page},
+			{Path: "/api", Type: "application/json", Status: 503, Hash: stub, Size: 12}}},
+		{ID: "Any", Enabled: true, HTTPS: true, Hosts: []string{"*"}, Files: []config.StaticFile{
+			{Path: "*", Status: 200, Hash: other}}},
+		{ID: "Off", Hosts: []string{"off.test"}}})
+	response, body := fetch(t, server, "A", "a.test:80", nil, get("a.test", "/"))
 	require.Equal(t, http.StatusOK, response.StatusCode)
 	require.Equal(t, "<h1>A</h1>", body)
 	require.Equal(t, "text/html; charset=utf-8", response.Header.Get("Content-Type"))
 	for _, path := range []string{"/docs", "/docs/", "/docs/index.html"} {
-		response, body = fetch(t, server, user, "a.test:80", nil, get("www.a.test:80", path))
+		response, body = fetch(t, server, "A", "a.test:80", nil, get("www.a.test:80", path))
 		require.Equal(t, "page", body, path)
 	}
-	response, body = fetch(t, server, user, "a.test:80", nil, get("a.test", "/api"))
+	response, body = fetch(t, server, "A", "a.test:80", nil, get("a.test", "/api"))
 	require.Equal(t, http.StatusServiceUnavailable, response.StatusCode)
 	require.Equal(t, `{"ok":false}`, body)
 	require.Equal(t, "application/json", response.Header.Get("Content-Type"))
-	response, _ = fetch(t, server, user, "a.test:80", nil, get("a.test", "/missing"))
+	response, _ = fetch(t, server, "A", "a.test:80", nil, get("a.test", "/missing"))
 	require.Equal(t, http.StatusNotFound, response.StatusCode)
-	response, body = fetch(t, server, user, "b.test:80", nil, get("b.test", "/any/path"))
+	response, body = fetch(t, server, "A", "b.test:80", nil, get("b.test", "/any/path"))
 	require.Equal(t, "other", body)
-	response, body = fetch(t, server, user, "a.test:80", nil, "GET / HTTP/1.0\r\n\r\n")
+	response, body = fetch(t, server, "Any", "a.test:80", nil, get("a.test", "/"))
+	require.Equal(t, "<h1>A</h1>", body, "the host picks the site, not the user")
+	response, body = fetch(t, server, "A", "a.test:80", nil, "GET / HTTP/1.0\r\n\r\n")
 	require.Equal(t, "<h1>A</h1>", body, "the target of CONNECT stands in for Host")
-	response, _ = fetch(t, server, Username(2), "a.test:80", nil, get("a.test", "/"))
-	require.Equal(t, http.StatusBadGateway, response.StatusCode, "disabled outbound")
-	response, _ = fetch(t, server, user, "a.test:80", nil, "HEAD / HTTP/1.1\r\nHost: a.test\r\n\r\n")
+	response, _ = fetch(t, server, "Off", "a.test:80", nil, get("a.test", "/"))
+	require.Equal(t, http.StatusBadGateway, response.StatusCode, "disabled site")
+	response, _ = fetch(t, server, "A", "a.test:80", nil, "HEAD / HTTP/1.1\r\nHost: a.test\r\n\r\n")
 	require.Equal(t, int64(10), response.ContentLength)
 	authority, err := server.Authority()
 	require.NoError(t, err)
 	pool := x509.NewCertPool()
 	require.True(t, pool.AppendCertsFromPEM(authority))
-	response, body = fetch(t, server, user, "www.a.test:443", pool, get("www.a.test", "/docs/"))
+	response, body = fetch(t, server, "A", "www.a.test:443", pool, get("www.a.test", "/docs/"))
 	require.Equal(t, "page", body)
-	response, body = fetch(t, server, user, "b.test:443", pool, get("b.test", "/"))
+	response, body = fetch(t, server, "A", "b.test:443", pool, get("b.test", "/"))
 	require.Equal(t, "other", body)
+	statistics := server.Statistics()
+	require.Equal(t, int64(10), statistics["A"].Requests)
+	require.Equal(t, int64(2), statistics["A"].Errors)
+	require.Equal(t, int64(10+4*3+12+19+10+10+4), statistics["A"].Bytes)
+	require.InDelta(t, time.Now().Unix(), statistics["A"].Last, 5)
+	require.Equal(t, int64(2), statistics["Any"].Requests)
+	server.Rename("A", "B")
+	require.Equal(t, int64(10), server.Statistics()["B"].Requests)
+	server.ClearStatistics("B")
+	require.NotContains(t, server.Statistics(), "B")
+	server.Apply([]config.Static{{ID: "A", Enabled: true}})
+	require.Empty(t, server.Statistics(), "counters of a site that is gone are dropped")
+	response, body = fetch(t, server, "A", "c.test:80", nil, get("c.test", "/"))
+	require.Equal(t, http.StatusNotFound, response.StatusCode, "the site of the user answers")
+	require.Equal(t, "404 page not found\n", body)
 	server.Apply(nil)
-	response, _ = fetch(t, server, user, "a.test:80", nil, get("a.test", "/"))
+	response, _ = fetch(t, server, "A", "a.test:80", nil, get("a.test", "/"))
 	require.Equal(t, http.StatusBadGateway, response.StatusCode)
+}
+
+func TestServer_HTTPSOff(t *testing.T) {
+	server := makeServer(t)
+	page := store(t, server, "plain")
+	server.Apply([]config.Static{{ID: "P", Enabled: true, Hosts: []string{"p.test"},
+		Files: []config.StaticFile{{Path: "/", Status: 200, Hash: page}}}})
+	response, body := fetch(t, server, "P", "p.test:80", nil, get("p.test", "/"))
+	require.Equal(t, http.StatusOK, response.StatusCode)
+	require.Equal(t, "plain", body)
+	authority, err := server.Authority()
+	require.NoError(t, err)
+	pool := x509.NewCertPool()
+	require.True(t, pool.AppendCertsFromPEM(authority))
+	for _, name := range []string{"p.test", "other.test"} {
+		conn, err := net.Dial("tcp", server.Address())
+		require.NoError(t, err)
+		conn.SetDeadline(time.Now().Add(5 * time.Second))
+		credentials := base64.StdEncoding.EncodeToString([]byte("P:" + server.Secret()))
+		fmt.Fprintf(conn, "CONNECT %v:443 HTTP/1.1\r\nProxy-Authorization: Basic %v\r\n\r\n",
+			name, credentials)
+		reader := bufio.NewReader(conn)
+		response, err := http.ReadResponse(reader, nil)
+		require.NoError(t, err)
+		require.Equal(t, http.StatusOK, response.StatusCode)
+		client := tls.Client(&readConn{Conn: conn, reader: reader}, &tls.Config{RootCAs: pool,
+			ServerName: name})
+		require.Error(t, client.Handshake(), "no certificate without HTTPS")
+		conn.Close()
+	}
+	require.Eventually(t, func() bool {
+		return server.Statistics()["P"].Refused == 2
+	}, 5*time.Second, 10*time.Millisecond)
+	server.Apply([]config.Static{{ID: "P", Enabled: true, HTTPS: true, Hosts: []string{"q.test"}}})
+	_, err = server.certificate("r.test", "other")
+	require.EqualError(t, err, "no site for host 'r.test'")
 }
 
 func TestServer_Refuses(t *testing.T) {
 	server := makeServer(t)
-	server.Apply([]config.Outbound{{Type: config.TypeStatic, Slot: 1, Enabled: true,
-		Static: &config.StaticOptions{Sites: []config.StaticSite{{Hosts: []string{"a.test"},
-			Files: []config.StaticFile{{Path: "/", Status: 200, Hash: strings.Repeat("c", 64)}}}}}}})
+	server.Apply([]config.Static{{ID: "A", Enabled: true, Hosts: []string{"a.test"},
+		Files: []config.StaticFile{{Path: "/", Status: 200, Hash: strings.Repeat("c", 64)}}}})
 	for _, item := range []struct {
 		request string
 		status  int
 	}{
 		{"CONNECT a.test:80 HTTP/1.1\r\nHost: a.test\r\n\r\n", http.StatusProxyAuthRequired},
 		{"CONNECT a.test:80 HTTP/1.1\r\nProxy-Authorization: Basic " +
-			base64.StdEncoding.EncodeToString([]byte("static1:wrong")) + "\r\n\r\n",
+			base64.StdEncoding.EncodeToString([]byte("A:wrong")) + "\r\n\r\n",
 			http.StatusProxyAuthRequired},
 		{"CONNECT a.test:80 HTTP/1.1\r\nProxy-Authorization: Basic ***\r\n\r\n",
 			http.StatusProxyAuthRequired},
 		{"CONNECT a.test:80 HTTP/1.1\r\nProxy-Authorization: Basic " +
-			base64.StdEncoding.EncodeToString([]byte("static1")) + "\r\n\r\n",
+			base64.StdEncoding.EncodeToString([]byte("A")) + "\r\n\r\n",
 			http.StatusProxyAuthRequired},
 		{get("a.test", "/"), http.StatusMethodNotAllowed},
 	} {
@@ -165,11 +217,18 @@ func TestServer_Refuses(t *testing.T) {
 		require.Equal(t, item.status, response.StatusCode, item.request)
 		conn.Close()
 	}
-	response, body := fetch(t, server, Username(1), "c.test:80", nil, get("c.test", "/"))
-	require.Equal(t, http.StatusNotFound, response.StatusCode)
-	require.Equal(t, "No site for host 'c.test'\n", body)
-	response, _ = fetch(t, server, Username(1), "a.test:80", nil, get("a.test", "/"))
-	require.Equal(t, http.StatusInternalServerError, response.StatusCode, "body is missing")
+	server.Apply([]config.Static{{ID: "A", Enabled: true, Hosts: []string{"a.test"},
+		Files: []config.StaticFile{{Path: "/", Status: 200, Hash: strings.Repeat("c", 64)}}},
+		{ID: "B", Enabled: true, Hosts: []string{"b.test"}}})
+	response, _ := fetch(t, server, "A", "a.test:80", nil, get("c.test", "/"))
+	require.Equal(t, http.StatusInternalServerError, response.StatusCode,
+		"the site of the user answers, its body is missing")
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "http://c.test/", nil)
+	server.serve(recorder, request.WithContext(context.WithValue(request.Context(),
+		sessionKey{}, session{user: "C", target: "c.test"})))
+	require.Equal(t, http.StatusNotFound, recorder.Code)
+	require.Equal(t, "No site for host 'c.test'\n", recorder.Body.String())
 	conn, err := net.Dial("tcp", server.Address())
 	require.NoError(t, err)
 	io.WriteString(conn, "garbage\r\n\r\n")
@@ -239,7 +298,7 @@ func TestAuthority_Kept(t *testing.T) {
 }
 
 func TestFindSite_Order(t *testing.T) {
-	sites := []config.StaticSite{{Hosts: []string{"*"}}, {Hosts: []string{"*.test"}},
+	sites := []config.Static{{Hosts: []string{"*"}}, {Hosts: []string{"*.test"}},
 		{Hosts: []string{"*.a.test"}}, {Hosts: []string{"a.test"}}}
 	for host, expected := range map[string]string{"a.test": "a.test", "b.a.test": "*.a.test",
 		"c.b.a.test": "*.a.test", "b.test": "*.test", "other": "*"} {

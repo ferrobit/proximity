@@ -15,7 +15,6 @@ import (
 	"proximity/internal/config"
 	"proximity/internal/link"
 	"proximity/internal/rules"
-	"proximity/internal/sites"
 )
 
 type NetworksFunc func(code string) ([]netip.Prefix, error)
@@ -441,8 +440,8 @@ func (state *buildState) makeListener(inbound config.Inbound) listener {
 	return result
 }
 
-// NOTE: A static outbound is the local web server of the static sites, reached as an HTTP
-// proxy: its user tells the server which outbound's sites answer (see sites.Server).
+// NOTE: A static site is the local web server of the static sites, reached as an HTTP proxy:
+// its user tells the server which site answers a name of no site (see sites.Server).
 func (state *buildState) buildProxies(options Options) {
 	for _, outbound := range state.config.Outbounds {
 		if !outbound.Enabled {
@@ -476,13 +475,20 @@ func (state *buildState) buildProxies(options Options) {
 			buildSSH(outbound.SSH, proxy)
 		case config.TypeWireGuard:
 			buildWireGuard(outbound.WireGuard, proxy)
-		case config.TypeStatic:
-			proxy["type"], proxy["server"], proxy["port"] = "http", listenLocal, options.StaticPort
-			setCredentials(proxy, sites.Username(outbound.Slot), options.StaticSecret, false, false)
 		default:
 			proxy["type"], proxy["udp"] = "direct", true
 			proxy["routing-mark"] = link.Table(outbound.Slot)
 		}
+		state.document.Proxies = append(state.document.Proxies, proxy)
+	}
+	for _, static := range state.config.Statics {
+		if !static.Enabled {
+			continue
+		}
+		state.active[static.ID] = true
+		proxy := map[string]any{"name": static.ID, "type": "http", "server": listenLocal,
+			"port": options.StaticPort}
+		setCredentials(proxy, static.ID, options.StaticSecret, false, false)
 		state.document.Proxies = append(state.document.Proxies, proxy)
 	}
 }

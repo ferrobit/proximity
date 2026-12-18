@@ -7,7 +7,8 @@ const targets = [
   { id: 'REJECT', kind: 'builtin', enabled: true, state: 'up' },
   { id: 'HOST 1', kind: 'outbound', enabled: true, state: 'up' },
   { id: 'SOCKS5 1', kind: 'outbound', enabled: false, state: 'disabled' },
-  { id: 'Fallback 1', kind: 'fallback', enabled: true, state: 'up' }
+  { id: 'Fallback 1', kind: 'fallback', enabled: true, state: 'up' },
+  { id: 'Site 1', kind: 'static', enabled: true, state: 'up' }
 ]
 
 test('memberOptions offers built-in targets and outbounds like the default target picker', () => {
@@ -22,6 +23,11 @@ test('memberOptions offers built-in targets and outbounds like the default targe
     { value: 'HOST 1', label: 'HOST 1' },
     { value: 'SOCKS5 1', label: 'SOCKS5 1 (disabled)' }
   ])
+})
+
+test('targetOptions offers static sites as route targets', () => {
+  assert.deepEqual(targetOptions(targets).map((group) => group.label), ['Built-in', 'Outbounds', 'Fallbacks', 'Statics'])
+  assert.deepEqual(targetOptions(targets)[3].options, [{ value: 'Site 1', label: 'Site 1' }])
 })
 
 test('memberOptions hides chosen members and empty groups', () => {

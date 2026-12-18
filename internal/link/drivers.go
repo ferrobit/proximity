@@ -102,9 +102,6 @@ func makeDriver(runner *runner) driver {
 		options := *outbound.Hysteria2
 		return &hysteriaDriver{runner: runner, options: options, bypass: runner.bypass,
 			target: net.JoinHostPort(options.Server, strconv.Itoa(options.FirstPort()))}
-	case config.TypeStatic:
-		return &proxyDriver{runner: runner, bypass: runner.bypass,
-			target: runner.manager.options.Static}
 	case config.TypeWireGuard:
 		parsed, err := wgconf.Parse(outbound.WireGuard.Config)
 		return &wireguardDriver{runner: runner, parsed: parsed, err: err,

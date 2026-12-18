@@ -99,17 +99,40 @@
 
 ## Static sites
 
-- [ ] **Stand `static`: Static Sites in the Docker image**
-  - Checked on 2026-12-13 only outside a container (real mihomo 1.19.34, proxy port). Not
-    checked: the image, transparent capture (fake-IP → route → static outbound), the
-    connection map, a backup of a few MB through the UI. A stand in `scripts/stands/static/`
-    with curl through the proxy port and through capture, HTTP and HTTPS with the CA.
-- [ ] **Retake `outbound-add-menu.png`, add `outbound-static.png`**
-  - The menu has nine types now; the user guide section *Static Sites* has no picture yet.
-- [ ] **DNS exit pointing to a Static Sites outbound**
-  - Accepted by the validation, but the local web server cannot answer DNS: hide it from the
-    exit lists (`exitOptions`) and refuse it in `checkExit`.
+- [ ] **Stand `static`: static sites in the Docker image**
+  - Checked on 2026-12-13 and 2026-12-18 only outside a container (real mihomo 1.19.34,
+    proxy port). Not checked: the image, transparent capture (fake-IP → site route →
+    site), the connection map, a backup of a few MB through the UI. A stand in
+    `scripts/stands/static/` with curl through the proxy port and through capture, HTTP
+    with HTTPS off, HTTPS with the CA.
+- [ ] **Retake `outbound-add-menu.png`, add `statics.png`**
+  - The menu has eight types again (static sites left it); the user guide section
+    *Statics* has no picture yet: add `statics` to `scripts/screenshots.sh`.
+- [x] **Statics: static sites as their own section**
+  - Done 2026-12-18: sites left the outbounds and became the section *Statics* (next to
+    Inbounds): `config.Statics` (`statics` in `proximity.json` and backups, version 12),
+    `/api/statics` (list with statistics, add, update, delete, move,
+    `DELETE /api/statics/{id}/statistics`). A table of sites (on/off, hosts, files,
+    route state, requests, errors, refused TLS handshakes, bytes) and a dialog. Every
+    site with hosts gets a provided route `Routes of <site>` (`DOMAIN-WILDCARD` of its
+    hosts, target the site) at the top of Routes: movable, can be switched off, deleted
+    with the site. HTTPS is a switch of the site, off by default: then the web server
+    refuses TLS and the site answers plain HTTP only (a browser that tries `https://`
+    first falls back to `http://`). Old `static` outbounds become sites on upgrade: the
+    first site keeps the outbound ID, routes and the default target that pointed to it;
+    fallbacks drop it. The static outbound type and the DNS exit to it are gone (closes
+    the item about a DNS exit to a Static Sites outbound). mihomo gets one `http` proxy
+    per site (user = site ID). Docs: user guide *Statics*, routes, API, concepts,
+    architecture, README. Tests: `TestAddStatic_*`, `TestUpdateStatic_Route`,
+    `TestOpen_StaticOutbounds`, `TestNormalizeStatic_Names`, `TestServer_Serves`,
+    `TestServer_HTTPSOff`, `TestServer_Refuses`, `TestGenerate_Static`,
+    `TestServer_Static`, `web/src/sites.test.js`, `web/src/format.test.js`.
+  - Original task (voice): statics as a separate section like inbounds, outbounds and
+    routes: a table of sites and the files bound to them, on/off, request statistics; an
+    automatic route for each site at the top of Routes, movable; without a certificate
+    the sites must work over HTTP, HTTPS optional.
 - [x] **Static Sites outbound: Proximity serves files by host**
+  - Superseded on 2026-12-18 by the section *Statics* (above).
   - Done 2026-12-13: new outbound type `static` (UI *Static Sites*): sites of hosts
     (`a.test`, `*.a.test`, `*`) with files (path, `*` for any other path, content type,
     status). mihomo gets an `http` proxy to the local web server of `internal/sites`

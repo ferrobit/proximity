@@ -51,7 +51,6 @@ How each outbound type is connected to mihomo:
 | OpenVPN | `openvpn` process on interface `proximity_o<N>` + `direct` with `routing-mark` |
 | WireGuard | proxy `wireguard` (WireGuard inside mihomo, no process and no interface) |
 | AmneziaWG | `amneziawg-go` on interface `proximity_a<N>` + `direct` with `routing-mark` |
-| Static Sites | proxy `http` to the local web server of Proximity on `127.0.0.1` (user `static<N>`): it answers every host with the files of its site, HTTPS with certificates of an own CA |
 
 - Each tunnel has its own routing table (`51000 + N`), a rule by mark and a rule by the
   tunnel address. The main routing table is never changed.
@@ -76,6 +75,7 @@ the tools of the UI — is in [Architecture](architecture.md).
 | **Fallback** | A group of outbounds used in priority order | `Proxies` = `SOCKS5 1`, then `SOCKS5 2` |
 | **Route** | A list of conditions with one directive and one target | `DOMAIN-SUFFIX corp.example → OpenVPN 1` |
 | **Default target** | Where everything that matched no route goes | `HOST 1` or `DIRECT` |
+| **Static site** | Hosts that Proximity answers itself with uploaded files; adds its own route `Routes of <site>` at the top | `Docs`: `docs.test` → `index.html` |
 | **Inbound** | An incoming connection point: a SOCKS5 or OpenVPN server with its own users on ports 7800–7898 | `SOCKS5 1` for a phone |
 
 Routes are checked from top to bottom, the first match wins. The [Routes](routes.md)
@@ -89,7 +89,10 @@ reference has every directive, the normalization of the input, warnings and reci
   tunnel is not interrupted.
 - An ID is unique within its section. An outbound and a fallback can't share a name either,
   because both can be route targets.
-- Empty IDs are generated: `<Type> <N>` for outbounds, `Fallback <N>`, `Route <N>`.
+- Static sites are route targets too, so their IDs share the namespace of outbounds and
+  fallbacks.
+- Empty IDs are generated: `<Type> <N>` for outbounds, `Fallback <N>`, `Route <N>`,
+  `Site <N>` for static sites.
 - `proximity.json`, backups and the [HTTP API](api.md) use the same names
   (`outbounds`, `routes`). Files written by older versions with `endpoints` and `filters`
   are read and converted automatically.

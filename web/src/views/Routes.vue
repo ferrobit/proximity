@@ -30,17 +30,26 @@
         </template>
         <template v-else-if="column.key === 'number'">{{ index + 1 }}</template>
         <template v-else-if="column.key === 'enabled'">
-          <a-tooltip v-if="record.provided" :title="record.off ? 'Switched off: the networks of the VPN are not routed' : 'Follows the VPN connection: active while it is up and has given its routes. Switch off to stop using them'">
+          <a-tooltip v-if="record.provided && isSite(record)" :title="record.off ? 'Switched off: the hosts of the site are not routed to it' : 'Follows the site: active while the site is on. Switch off to route its hosts elsewhere'">
+            <a-switch size="small" :checked="!record.off" :disabled="!canEdit()" @change="toggle(record, $event)" />
+          </a-tooltip>
+          <a-tooltip v-else-if="record.provided" :title="record.off ? 'Switched off: the networks of the VPN are not routed' : 'Follows the VPN connection: active while it is up and has given its routes. Switch off to stop using them'">
             <a-switch size="small" :checked="!record.off" :disabled="!canEdit()" @change="toggle(record, $event)" />
           </a-tooltip>
           <a-switch v-else size="small" :checked="record.enabled" :disabled="!canEdit()" @change="toggle(record, $event)" />
         </template>
         <template v-else-if="column.key === 'id'">
           <b>{{ record.id }}</b>
-          <a-tooltip v-if="record.provided" title="Filled with the routes of the VPN connection. Remove it with 'Receive routes' of the outbound.">
+          <a-tooltip v-if="record.provided && isSite(record)" title="Filled with the hosts of the static site; it goes away with the site. Move it to change its priority.">
+            <a-tag color="cyan" style="margin-left: 6px"><ContainerOutlined /> site</a-tag>
+          </a-tooltip>
+          <a-tooltip v-else-if="record.provided" title="Filled with the routes of the VPN connection. Remove it with 'Receive routes' of the outbound.">
             <a-tag color="gold" style="margin-left: 6px"><LockOutlined /> provided</a-tag>
           </a-tooltip>
-          <a-tooltip v-if="record.provided && !record.off && !record.enabled" title="Turns on when the VPN connection is up and has given its routes">
+          <a-tooltip v-if="record.provided && isSite(record) && !record.off && !record.enabled" title="Turns on when the site is switched on in Statics">
+            <span class="muted" style="margin-left: 6px">site is off</span>
+          </a-tooltip>
+          <a-tooltip v-else-if="record.provided && !record.off && !record.enabled" title="Turns on when the VPN connection is up and has given its routes">
             <span class="muted" style="margin-left: 6px">waiting for VPN</span>
           </a-tooltip>
           <a-tooltip v-if="warned.has(record.key)" title="See warnings above"><WarningOutlined style="margin-left: 6px; color: var(--tone-warn)" /></a-tooltip>
@@ -96,7 +105,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { message } from 'ant-design-vue'
 import {
-  CodeOutlined, DeleteOutlined, EditOutlined, EyeOutlined, HolderOutlined, LockOutlined, PlusOutlined, ReloadOutlined,
+  CodeOutlined, ContainerOutlined, DeleteOutlined, EditOutlined, EyeOutlined, HolderOutlined, LockOutlined, PlusOutlined, ReloadOutlined,
   RightOutlined, SwapOutlined, WarningOutlined
 } from '@ant-design/icons-vue'
 import { api, canEdit, id } from '../api'
@@ -160,7 +169,11 @@ function routeName(key) {
 function targetColor(target) {
   const found = targets.value.find((item) => item.id === target)
   if (!found) return 'red'
-  return found.kind === 'builtin' ? 'default' : found.kind === 'fallback' ? 'purple' : 'cyan'
+  return found.kind === 'builtin' ? 'default' : found.kind === 'fallback' ? 'purple' : found.kind === 'static' ? 'green' : 'cyan'
+}
+
+function isSite(route) {
+  return targets.value.some((item) => item.id === route.provided && item.kind === 'static')
 }
 
 async function load() {

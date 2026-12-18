@@ -20,9 +20,10 @@ package). The numbers are written by `make coverage-docs`; per-package coverage 
   (UDP, TCP, DNS over TLS and HTTPS through SOCKS5, an HTTP proxy and a tunnel, names of
   servers, keyword and regex routes), clearing the logs, route hit counters, the page
   Tools (address check and ping).
-- **Static Sites** with a real mihomo 1.19.34 outside a container: HTTP and HTTPS (own CA)
+- **Static sites** with a real mihomo 1.19.34 outside a container: HTTP and HTTPS (own CA)
   through the proxy port by HTTP and SOCKS5, `*.` hosts, `*` paths, an own status, a page
-  edited in the dialog served at once.
+  edited in the dialog served at once; since the *Statics* section: plain HTTP for a site
+  with HTTPS off (TLS refused), request statistics per site.
 - **Web UI**, including the connection map, in Chrome in the light and dark themes with a
   live OpenVPN tunnel, SOCKS5 and HTTP proxies and both inbound types.
 
@@ -37,7 +38,7 @@ package). The numbers are written by `make coverage-docs`; per-package coverage 
 - macOS and Windows (Docker Desktop), the `proximity.ps1` script.
 - IPv6 capture, dynamic OTP challenge (CRV1), `tap` devices.
 - Importing a real Amnezia `vpn://` key and QR code.
-- Static Sites in the Docker image and with transparent capture (fake-IP), no stand yet.
+- Static sites in the Docker image and with transparent capture (fake-IP), no stand yet.
 
 Bug reports and test results from these environments are very welcome. Known limits and
 planned work are in [`TODO.md`](../TODO.md).

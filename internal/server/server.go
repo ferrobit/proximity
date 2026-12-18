@@ -199,7 +199,7 @@ func internalNew(options Options) (*Server, error) {
 	if server.manager, err = link.NewManager(link.Options{Directory: options.RunPath,
 		StateDir: options.ConfigPath, Executable: options.Executable, Tools: options.Tools,
 		HostNetwork: options.HostNetwork, Changed: server.notify, Clock: server.clock,
-		Resolve: server.resolve, Static: server.sites.Address()}); err != nil {
+		Resolve: server.resolve}); err != nil {
 		return nil, err
 	} else if server.mihomo, err = router.NewMihomo(options.MihomoBinary, home,
 		filepath.Join(options.RunPath, "mihomo.sock"), server.print); err != nil {
@@ -618,7 +618,7 @@ func (server *Server) synchronize() {
 	server.clock.Apply(server.clockOptions(snapshot.Settings))
 	server.manager.SetActive(running, snapshot)
 	server.manager.Apply(snapshot.Outbounds, snapshot.Settings)
-	server.sites.Apply(snapshot.Outbounds)
+	server.sites.Apply(snapshot.Statics)
 	if removed := server.sites.Clean(snapshot.StaticHashes(), time.Now()); removed != 0 {
 		server.options.Logf("removed %v unused files of static sites", removed)
 	}

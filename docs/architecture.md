@@ -33,10 +33,10 @@ flowchart TB
         Link["link<br/>outbound drivers, inbound servers, monitoring, routing, capture"]
         Auth["auth<br/>PBKDF2 passwords, tokens"]
         Wg["wgconf<br/>WireGuard / AmneziaWG config, vpn:// import"]
-        Sites["sites<br/>web server of static outbounds, own CA"]
+        Sites["sites<br/>web server of static sites, own CA"]
     end
     Server --> Config & Router & Link & Auth & Sites
-    Mihomo -- "HTTP CONNECT, user static&lt;N&gt;" --> Sites
+    Mihomo -- "HTTP CONNECT, user = site ID" --> Sites
     Config --> Rules & Wg
     Router --> Rules
     Router -- "config.yaml, unix socket API" --> Mihomo["mihomo"]
@@ -56,7 +56,7 @@ flowchart TB
 | `internal/auth` | Password hashing (PBKDF2-SHA256, 600 000 iterations), signed session tokens, bootstrap admin |
 | `internal/wgconf` | Parsing WireGuard/AmneziaWG configuration, Amnezia `vpn://` import |
 | `internal/clock` | SNTP client, host clock check, Proximity's own time (offset) |
-| `internal/sites` | Web server of the Static Sites outbounds: a local HTTP proxy for mihomo that serves every tunnel by host, file store by SHA-256, CA and certificates on the fly |
+| `internal/sites` | Web server of the static sites: a local HTTP proxy for mihomo that serves every tunnel by host, request counters per site, file store by SHA-256, CA and certificates on the fly |
 | `web` | Vue 3 single-page app, built by Vite and embedded with `go:embed`; every asset has a gzip twin (`name.gz`) that the server sends to browsers accepting gzip |
 
 The only third-party Go dependency is `testify`, used in tests. The binary is built with
@@ -122,7 +122,6 @@ it:
 | OpenVPN | `direct` + `routing-mark` | traffic is routed by mark into the tunnel's table |
 | WireGuard | `wireguard` | `private-key`, `ip` / `ipv6` (the first address of each family of `Address`, without the prefix length), `mtu`, `persistent-keepalive`, `udp: true`; one peer in plain keys `server`, `port`, `public-key`, `pre-shared-key`, `allowed-ips` (mihomo itself takes `0.0.0.0/0` and `::/0` for one peer), two and more as a `peers` list with the same keys; a configuration with AmneziaWG keys is refused when saved |
 | AmneziaWG | `direct` + `routing-mark` | same as OpenVPN |
-| Static Sites | `http` to `127.0.0.1:<random port>` | user `static<slot>`, a random password per start; see below |
 
 Fallbacks become `proxy-groups`:
 
@@ -134,18 +133,24 @@ Fallbacks become `proxy-groups`:
 A fallback with no enabled members is skipped with a warning; routes that target it are
 skipped too.
 
-A Static Sites outbound has no remote side. `internal/sites` listens on a random local port
-as an HTTP proxy with one user per outbound; mihomo opens `CONNECT host:port` (it uses
-`CONNECT` for every port, plain HTTP too), the server answers `200` and serves the tunnel as
-a web server. The first byte decides: `0x16` is a TLS handshake, answered with a
-certificate for the server name (or the `CONNECT` host) issued by the CA of `static/ca.pem`
-(ECDSA P-256, 10 years; leaf certificates 397 days, in memory); anything else is plain
-HTTP. The site is chosen by the `Host` header (the `CONNECT` host when it is empty): the
-exact name, then the nearest `*.` name, then `*`. Bodies are files `static/files/<sha256>`;
-the configuration keeps the hash, so the list of outbounds stays small and a file used twice
-is kept once. A body nobody refers to is removed an hour after its last write (an upload
-waits for its dialog to be saved). The link driver of the outbound is the proxy driver
-checking a TCP connection to this port.
+A static site (`statics` of the configuration, not an outbound) becomes a proxy `http` to
+`127.0.0.1:<random port>` named by its ID, with the site ID as the user and a random password
+per start. `internal/sites` listens there as an HTTP proxy; mihomo opens `CONNECT host:port`
+(it uses `CONNECT` for every port, plain HTTP too), the server answers `200` and serves the
+tunnel as a web server. The site is chosen by the `Host` header (the `CONNECT` host when it
+is empty) among all enabled sites: the exact name, then the nearest `*.` name, then `*`;
+a name of no site gets the site of the user (a route by address to that site). The first
+byte decides: `0x16` is a TLS handshake. With `https` on it is answered with a certificate
+for the server name (or the `CONNECT` host) issued by the CA of `static/ca.pem` (ECDSA
+P-256, 10 years; leaf certificates 397 days, in memory); with `https` off the handshake
+fails at once, so a browser that tried `https://` falls back to `http://`. Anything else is
+plain HTTP. Every answer is counted per site (requests, 4xx/5xx, bytes, refused
+handshakes, last time; in memory). Bodies are files `static/files/<sha256>`; the
+configuration keeps the hash, so the list of sites stays small and a file used twice is kept
+once. A body nobody refers to is removed an hour after its last write (an upload waits for
+its dialog to be saved). A site has no link driver and no state: it answers while
+Proximity runs. Its provided route (`DOMAIN-WILDCARD` of its hosts) is kept by
+`config.provideStatic` on every change of the site.
 
 The generated configuration can be viewed in **Routes → Router configuration** (highlighted,
 with **Copy** and **Save**). It is JSON, which mihomo reads as YAML; the dialog can also show

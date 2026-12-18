@@ -42,8 +42,12 @@ func (config *Config) Clone() Config {
 	result.Fallbacks = slices.Clone(config.Fallbacks)
 	result.Routes = slices.Clone(config.Routes)
 	result.Inbounds = slices.Clone(config.Inbounds)
+	result.Statics = slices.Clone(config.Statics)
 	for index := range result.Inbounds {
 		result.Inbounds[index] = result.Inbounds[index].Clone()
+	}
+	for index := range result.Statics {
+		result.Statics[index] = result.Statics[index].Clone()
 	}
 	for index := range result.Outbounds {
 		result.Outbounds[index] = result.Outbounds[index].Clone()
@@ -59,7 +63,7 @@ func (config *Config) Clone() Config {
 
 func (config *Config) TargetExists(target string) bool {
 	return target == TargetDirect || target == TargetReject || config.findOutbound(target) >= 0 ||
-		config.findFallback(target) >= 0
+		config.findFallback(target) >= 0 || config.findStatic(target) >= 0
 }
 
 func (config *Config) Validate() error {
@@ -91,6 +95,9 @@ func (config *Config) Validate() error {
 		} else if err := fallback.validate(config); err != nil {
 			return fmt.Errorf("failed to check fallback '%v': %w", fallback.ID, err)
 		}
+	}
+	if err := config.checkStatics(); err != nil {
+		return err
 	}
 	for index := range config.Routes {
 		route := &config.Routes[index]
@@ -282,6 +289,8 @@ func (config *Config) UpdateRoute(key string, route Route) error {
 		// its connection does, on gives it back to the connection (the next apply turns it on).
 		if current.Off = !route.Enabled; current.Off {
 			current.Enabled = false
+		} else if config.findStatic(current.Provided) >= 0 {
+			return config.provideStatic(current.Provided)
 		}
 		return nil
 	}
@@ -461,11 +470,13 @@ func (config *Config) prepareRoute(route *Route, index int) error {
 }
 
 func (config *Config) upgrade() error {
-	config.migrate()
+	if err := config.migrate(); err != nil {
+		return err
+	}
 	return config.Validate()
 }
 
-func (config *Config) migrate() {
+func (config *Config) migrate() error {
 	if config.adopt(); config.Version < 2 {
 		config.Settings.ConnectivityChecks, config.Settings.Capture = true, true
 		for index := range config.Fallbacks {
@@ -517,7 +528,11 @@ func (config *Config) migrate() {
 	if config.Inbounds == nil {
 		config.Inbounds = []Inbound{}
 	}
+	if config.Statics == nil {
+		config.Statics = []Static{}
+	}
 	config.Version = currentVersion
+	return config.adoptStatics()
 }
 
 func (config *Config) adopt() {
@@ -609,10 +624,6 @@ func (outbound Outbound) Clone() Outbound {
 	if outbound.AmneziaWG != nil {
 		options := *outbound.AmneziaWG
 		outbound.AmneziaWG = &options
-	}
-	if outbound.Static != nil {
-		options := outbound.Static.clone()
-		outbound.Static = &options
 	}
 	if outbound.Monitoring != nil {
 		monitoring := *outbound.Monitoring

@@ -61,28 +61,38 @@ export function sortFiles(files) {
   return [...files].sort((left, right) => (left.path === anyPath) - (right.path === anyPath) || left.path.localeCompare(right.path))
 }
 
-export function siteProblem(site, index, sites) {
-  const label = `Site ${index + 1}`
-  if (!site.hosts.length) return `${label}: add at least one host`
+// A site without hosts is allowed: it answers the routes that point to it by hand. A host that
+// another site has is reported by the server.
+export function siteProblem(site) {
   for (const host of site.hosts) {
-    if (!hostPattern.test(host)) return `${label}: invalid host '${host}'`
-    const owner = sites.findIndex((other) => other.hosts.includes(host))
-    if (owner !== index) return `${label}: host '${host}' is already in site ${owner + 1}`
+    if (!hostPattern.test(host)) return `Invalid host '${host}'`
   }
   const paths = new Set()
   for (const file of site.files) {
-    if (file.path !== anyPath && !file.path.startsWith('/')) return `${label}: invalid path '${file.path}'`
-    if (paths.has(file.path)) return `${label}: duplicate path '${file.path}'`
+    if (file.path !== anyPath && !file.path.startsWith('/')) return `Invalid path '${file.path}'`
+    if (paths.has(file.path)) return `Duplicate path '${file.path}'`
     paths.add(file.path)
   }
   return ''
 }
 
-export function describeSites(sites) {
-  const hosts = (sites || []).flatMap((site) => site.hosts)
-  if (!hosts.length) return 'no sites'
-  const shown = hosts.slice(0, 3).join(', ')
-  return hosts.length > 3 ? `${shown} +${hosts.length - 3}` : shown
+export function describeHosts(hosts) {
+  const list = hosts || []
+  if (!list.length) return 'no hosts'
+  const shown = list.slice(0, 3).join(', ')
+  return list.length > 3 ? `${shown} +${list.length - 3}` : shown
+}
+
+export function totalSize(files) {
+  return (files || []).reduce((sum, file) => sum + (Number(file.size) || 0), 0)
+}
+
+// The provided route of a site: on, switched off by hand, off with the site, or none for a site
+// that has only "*" or no hosts.
+export function routeState(site) {
+  if (!site.route) return 'none'
+  if (site.route.off) return 'off'
+  return site.route.enabled ? 'on' : 'waiting'
 }
 
 // A body that decodes as UTF-8 without replacement characters and has no NUL is edited as text.
@@ -95,4 +105,12 @@ export function isText(buffer) {
   } catch (error) {
     return false
   }
+}
+
+export function saveBlob(blob, name) {
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(blob)
+  link.download = name
+  link.click()
+  URL.revokeObjectURL(link.href)
 }

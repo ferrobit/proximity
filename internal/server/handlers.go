@@ -177,6 +177,12 @@ func (server *Server) register() {
 	server.handle("GET /api/outbounds/{id}/log", 2, server.getOutboundLog)
 	server.handle("DELETE /api/outbounds/{id}/log", 2, server.clearOutboundLog)
 	server.handle("POST /api/import/amneziawg", 2, server.importAmnezia)
+	server.handle("GET /api/statics", 1, server.getStatics)
+	server.handle("POST /api/statics", 2, server.addStatic)
+	server.handle("PUT /api/statics/{id}", 2, server.updateStatic)
+	server.handle("DELETE /api/statics/{id}", 2, server.removeStatic)
+	server.handle("POST /api/statics/{id}/move", 2, server.moveStatic)
+	server.handle("DELETE /api/statics/{id}/statistics", 2, server.clearStatistics)
 	server.handle("POST /api/static/files", 2, server.uploadStatic)
 	server.handle("GET /api/static/files/{hash}", 2, server.downloadStatic)
 	server.handle("GET /api/static/ca", 1, server.staticAuthority)
@@ -456,6 +462,13 @@ func (server *Server) getTargets(_ *http.Request, _ session) (any, error) {
 		}
 		result = append(result, targetView{fallback.ID, "fallback", fallback.Enabled, state})
 	}
+	for _, static := range snapshot.Statics {
+		state := link.StateDisabled
+		if static.Enabled {
+			state = link.StateUp
+		}
+		result = append(result, targetView{static.ID, "static", static.Enabled, state})
+	}
 	return result, nil
 }
 
@@ -472,8 +485,6 @@ func (server *Server) addOutbound(request *http.Request, _ session) (any, error)
 	body, result := config.Outbound{Autostart: true}, config.Outbound{}
 	if err := decode(request, &body); err != nil {
 		return nil, err
-	} else if err = server.checkStatic(&body); err != nil {
-		return nil, err
 	} else if err = server.store.Update(func(config *config.Config) error {
 		var err error
 		result, err = config.AddOutbound(body)
@@ -487,8 +498,6 @@ func (server *Server) addOutbound(request *http.Request, _ session) (any, error)
 func (server *Server) updateOutbound(request *http.Request, _ session) (any, error) {
 	body, id := config.Outbound{Autostart: true}, request.PathValue("id")
 	if err := decode(request, &body); err != nil {
-		return nil, err
-	} else if err = server.checkStatic(&body); err != nil {
 		return nil, err
 	}
 	return body, server.store.Update(func(config *config.Config) error {

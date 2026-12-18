@@ -42,6 +42,7 @@ const (
 	KindFallback = "fallback"
 	KindRoute    = "route"
 	KindInbound  = "inbound"
+	KindStatic   = "static"
 )
 
 const problemsName = "proximity.problems.json"
@@ -132,10 +133,13 @@ func repair(data []byte) (Config, []Problem) {
 	source.Fallbacks = decodeItems[Fallback](state, KindFallback, fields["fallbacks"])
 	source.Routes = decodeItems[Route](state, KindRoute, fields["routes"])
 	source.Inbounds = decodeItems[Inbound](state, KindInbound, fields["inbounds"])
-	source.migrate()
+	source.Statics = decodeItems[Static](state, KindStatic, fields["statics"])
+	if err := source.migrate(); err != nil {
+		state.drop(KindStatic, wholeList, err.Error())
+	}
 	result, target := source, source.Settings.DefaultTarget
 	result.Users, result.Outbounds, result.Fallbacks = []User{}, []Outbound{}, []Fallback{}
-	result.Routes, result.Inbounds = []Route{}, []Inbound{}
+	result.Routes, result.Inbounds, result.Statics = []Route{}, []Inbound{}, []Static{}
 	result.Settings.DefaultTarget = TargetDirect
 	if err := result.Validate(); err != nil {
 		state.drop(KindSettings, KindSettings, err.Error())
@@ -150,6 +154,10 @@ func repair(data []byte) (Config, []Problem) {
 		})
 	keepValid(state, &result, &result.Fallbacks, source.Fallbacks, KindFallback,
 		func(item Fallback) string {
+			return item.ID
+		})
+	keepValid(state, &result, &result.Statics, source.Statics, KindStatic,
+		func(item Static) string {
 			return item.ID
 		})
 	keepValid(state, &result, &result.Routes, source.Routes, KindRoute, func(item Route) string {
@@ -186,7 +194,8 @@ func (state *repairState) drop(kind string, id string, reason string) {
 func (state *repairState) noteReferences(result *Config) {
 	missing := func(id string) bool {
 		return !result.TargetExists(id) && slices.ContainsFunc(state.items, func(item Problem) bool {
-			return item.ID == id && (item.Kind == KindOutbound || item.Kind == KindFallback)
+			return item.ID == id && (item.Kind == KindOutbound || item.Kind == KindFallback ||
+				item.Kind == KindStatic)
 		})
 	}
 	for _, route := range result.Routes {

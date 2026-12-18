@@ -205,6 +205,11 @@ without copying networks by hand.
 > Upgrading from an earlier version: a provided route that was switched on keeps working
 > (*Receive routes* is turned on for its outbound); one that was switched off is removed.
 
+A [static site](user-guide.md#statics) provides a route the same way: **Routes of
+&lt;site&gt;**, `DOMAIN-WILDCARD` with the hosts of the site (without `*`), target — the
+site. It is added at the top, follows the hosts, is on while the site is on, and goes away
+with the site or its last host.
+
 ## Targets
 
 | Target | Meaning |

@@ -120,7 +120,6 @@ Outbound object (fields depend on `type`):
 | `openvpn` | `openvpn: {config, username, password, otp_key, otp_mode: "challenge" \| "append", key_password, use_dns, use_routes}` |
 | `wireguard` | `wireguard: {config, use_dns}` |
 | `amneziawg` | `amneziawg: {config, use_dns, use_routes}` |
-| `static` | `static: {sites: [{hosts: [...], files: [{path, type, status, hash, size}]}]}` |
 
 Hysteria2: `ports` is optional port hopping (`20000-30000`, `443,20000-30000`; spaces are
 dropped), it overrides `port` and its first port is taken when `port` is 0; `hop_interval`
@@ -145,14 +144,26 @@ for the domains routed to the outbound. `config` is empty for users below admini
 `POST /api/import/amneziawg` converts a `vpn://` key or checks a pasted configuration for
 both types.
 
-A static site has hosts (`example.com`, `*.example.com`, `*`; a URL or a port is cut off)
-and files: `path` (`/…` or `*` for every other path), `type` (empty: by the extension),
-`status` (100…599, default 200), `hash` (SHA-256 of the body, as `POST /api/static/files`
-returns it) and `size` (taken from the store). A body that the store does not have is an
-error: upload it first.
+### Statics
+
+A static site is `{id, enabled, https, hosts, files}`: hosts (`example.com`,
+`*.example.com`, `*`; a URL or a port is cut off; a host belongs to one site), `https`
+(false: a TLS handshake is refused) and files: `path` (`/…` or `*` for every other path),
+`type` (empty: by the extension), `status` (100…599, default 200), `hash` (SHA-256 of the
+body, as `POST /api/static/files` returns it) and `size` (taken from the store). A body that
+the store does not have is an error: upload it first. The ID shares one namespace with
+outbounds and fallbacks: a site is a route target. Saving a site keeps its provided route
+(`provided` = the site ID, `DOMAIN-WILDCARD` of the hosts without `*`) at the top of the
+routes.
 
 | Method and path | Level | Description |
 |---|---|---|
+| `GET /api/statics` | 1 | `{statics}`; every site carries `statistics` (`requests`, `errors` — 4xx/5xx answers, `bytes` sent, `refused` — TLS handshakes refused with HTTPS off, `last` — Unix time of the last request; in memory, from zero after a restart) and `route` (its provided route or `null`) |
+| `POST /api/statics` | 2 | Add; empty `id` → `Site <N>`, `enabled` defaults to `true` |
+| `PUT /api/statics/{id}` | 2 | Replace; `id` may change (routes follow), empty keeps it |
+| `DELETE /api/statics/{id}` | 2 | Delete the site and its route |
+| `POST /api/statics/{id}/move` | 2 | `{delta}` |
+| `DELETE /api/statics/{id}/statistics` | 2 | Reset the counters of the site; 404 for an unknown site |
 | `POST /api/static/files` | 2 | Store a file body: the request body as it is (any `Content-Type`, up to 64 MB) → `{hash, size}` |
 | `GET /api/static/files/{hash}` | 2 | The stored body (`application/octet-stream`) |
 | `GET /api/static/ca` | 1 | The CA certificate of HTTPS of the static sites (PEM, `proximity-static-ca.crt`) |
@@ -237,7 +248,7 @@ Empty key and certificate fields are generated on save.
 | `POST /api/routes` | 2 | `{id, directive, target, params: [...], enabled}` |
 | `POST /api/routes/preview` | 1 | Same body → `{params, lines}` (normalized parameters and mihomo rules) or an error with the line number |
 | `PUT /api/routes/default` | 2 | `{target}` — target for everything else |
-| `PUT /api/routes/{key}` | 2 | Replace (routes are addressed by their internal `key`). A *provided* route (`provided` holds the ID of its VPN outbound) takes only `enabled` and ignores the other fields: `false` sets `off` (the route stays off whatever the connection does), `true` clears it and the route follows the state of the connection again. It exists while `use_routes` of the outbound is on |
+| `PUT /api/routes/{key}` | 2 | Replace (routes are addressed by their internal `key`). A *provided* route (`provided` holds the ID of its VPN outbound or static site) takes only `enabled` and ignores the other fields: `false` sets `off` (the route stays off whatever the connection does), `true` clears it and the route follows the state of the connection again. It exists while `use_routes` of the outbound is on |
 | `DELETE /api/routes/{key}` | 2 | Delete |
 | `POST /api/routes/{key}/move` | 2 | `{delta}` |
 | `GET /api/router/config` | 2 | `{config}` — current mihomo configuration |

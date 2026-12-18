@@ -25,7 +25,7 @@ proximity/
 │   ├── router/             mihomo config generator, mihomo process, traffic tracker
 │   ├── rules/              route parsing, normalization, consistency checks
 │   ├── server/             HTTP API and control loop
-│   ├── sites/              web server of Static Sites outbounds, file store, own CA
+│   ├── sites/              web server of static sites, file store, own CA
 │   └── wgconf/             WireGuard / AmneziaWG config parser, vpn:// import
 ├── web/                    Vue 3 + Ant Design Vue UI (Vite); dist/ is built, embedded, not committed
 ├── scripts/

@@ -74,7 +74,7 @@ var Directives = []string{Domain, DomainSuffix, DomainKeyword, DomainWildcard, D
 
 var labelPattern = regexp.MustCompile(`^[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?$`)
 var keywordPattern = regexp.MustCompile(`^[a-z0-9._-]+$`)
-var wildcardPattern = regexp.MustCompile(`^[a-z0-9._*?-]+$`)
+var wildcardPattern = regexp.MustCompile(`^[a-z0-9_.*?-]+$`)
 var geoPattern = regexp.MustCompile(`^[a-z0-9!@_.-]+$`)
 var schemePattern = regexp.MustCompile(`^[a-z][a-z0-9+.-]*://`)
 var hostPortPattern = regexp.MustCompile(`^(.*):(\d+)$`)

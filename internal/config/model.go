@@ -163,7 +163,7 @@ type Outbound struct {
 	OpenVPN          *OpenVPNOptions   `json:"openvpn,omitempty"`
 	WireGuard        *WireGuardOptions `json:"wireguard,omitempty"`
 	AmneziaWG        *AmneziaWGOptions `json:"amneziawg,omitempty"`
-	Static           *StaticOptions    `json:"static,omitempty"`
+	LegacyStatic     *StaticOptions    `json:"static,omitempty"`
 	Monitoring       *Monitoring       `json:"monitoring,omitempty"`
 	Recovery         *Recovery         `json:"recovery,omitempty"`
 	DNS              DNSOptions        `json:"dns"`
@@ -199,6 +199,7 @@ type Config struct {
 	Fallbacks []Fallback `json:"fallbacks"`
 	Routes    []Route    `json:"routes"`
 	Inbounds  []Inbound  `json:"inbounds"`
+	Statics   []Static   `json:"statics"`
 	Legacy
 }
 
@@ -216,7 +217,6 @@ const (
 	TypeOpenVPN   = "openvpn"
 	TypeWireGuard = "wireguard"
 	TypeAmneziaWG = "amneziawg"
-	TypeStatic    = "static"
 )
 
 const (
@@ -243,7 +243,7 @@ const (
 	OTPAppend    = "append"
 )
 
-const currentVersion = 11
+const currentVersion = 12
 const inboundVersion = 4
 const autostartVersion = 5
 const serviceVersion = 6
@@ -282,7 +282,7 @@ const defaultSSHPort = 22
 
 var typeLabels = map[string]string{TypeHost: "HOST", TypeSocks5: "SOCKS5", TypeHTTP: "HTTP",
 	TypeHysteria2: "Hysteria2", TypeSSH: "SSH", TypeOpenVPN: "OpenVPN", TypeWireGuard: "WireGuard",
-	TypeAmneziaWG: "AmneziaWG", TypeStatic: "Static"}
+	TypeAmneziaWG: "AmneziaWG"}
 var reservedTargets = []string{TargetDirect, TargetReject, "REJECT-DROP", "PASS", "COMPATIBLE",
 	"GLOBAL"}
 var logLevels = []string{"silent", "error", "warning", "info", "debug"}
@@ -304,7 +304,7 @@ func Default() Config {
 		TimeInterval: defaultTimeInterval, TimeWait: defaultTimeWait,
 		DNS: DNSOptions{Servers: []string{}, Exit: ViaHost}}, Users: []User{},
 		Outbounds: []Outbound{}, Fallbacks: []Fallback{}, Routes: []Route{},
-		Inbounds: []Inbound{}}
+		Inbounds: []Inbound{}, Statics: []Static{}}
 }
 
 func TypeLabel(kind string) string {
@@ -542,14 +542,7 @@ func (outbound *Outbound) normalize() {
 	} else if outbound.AmneziaWG == nil {
 		outbound.AmneziaWG = &AmneziaWGOptions{}
 	}
-	if outbound.Type != TypeStatic {
-		outbound.Static = nil
-	} else if outbound.Static == nil {
-		outbound.Static = &StaticOptions{}
-	}
-	if outbound.Static != nil {
-		outbound.Static.normalize()
-	}
+	outbound.LegacyStatic = nil
 	if !outbound.IsTunnel() {
 		outbound.Monitoring = nil
 	} else if outbound.Monitoring == nil {
@@ -626,8 +619,6 @@ func (outbound *Outbound) validate() error {
 			return fmt.Errorf("failed to check AmneziaWG configuration: %w", err)
 		}
 		return outbound.Monitoring.validate()
-	case TypeStatic:
-		return outbound.Static.validate()
 	default:
 		return fmt.Errorf("unexpected outbound type '%v'", outbound.Type)
 	}

@@ -134,11 +134,11 @@ import FallbackDialog from '../views/FallbackDialog.vue'
 const props = defineProps({ overview: { type: Object, required: true } })
 const emit = defineEmits(['refresh'])
 
-const typeIcons = { host: GlobalOutlined, socks5: SendOutlined, http: CloudServerOutlined, hysteria2: ThunderboltOutlined, ssh: CodeOutlined, openvpn: LockOutlined, wireguard: SafetyOutlined, amneziawg: SafetyCertificateOutlined, static: ContainerOutlined }
-const kindIcons = { router: DeploymentUnitOutlined, route: NodeIndexOutlined, match: AppstoreOutlined, fallback: BranchesOutlined,
+const typeIcons = { host: GlobalOutlined, socks5: SendOutlined, http: CloudServerOutlined, hysteria2: ThunderboltOutlined, ssh: CodeOutlined, openvpn: LockOutlined, wireguard: SafetyOutlined, amneziawg: SafetyCertificateOutlined }
+const kindIcons = { static: ContainerOutlined, router: DeploymentUnitOutlined, route: NodeIndexOutlined, match: AppstoreOutlined, fallback: BranchesOutlined,
   internet: CloudOutlined, direct: ArrowRightOutlined, reject: StopOutlined, missing: QuestionOutlined }
-const typeColors = { host: '#1677ff', socks5: '#722ed1', http: '#2f54eb', hysteria2: '#fa541c', ssh: '#7cb305', openvpn: '#fa8c16', wireguard: '#d4b106', amneziawg: '#eb2f96', static: '#13c2c2' }
-const kindColors = { router: '#0e9f97', route: '#13a8a8', match: '#5b6b79', fallback: '#9254de', internet: '#3d6fd8', direct: '#7a8794',
+const typeColors = { host: '#1677ff', socks5: '#722ed1', http: '#2f54eb', hysteria2: '#fa541c', ssh: '#7cb305', openvpn: '#fa8c16', wireguard: '#d4b106', amneziawg: '#eb2f96' }
+const kindColors = { static: '#13c2c2', router: '#0e9f97', route: '#13a8a8', match: '#5b6b79', fallback: '#9254de', internet: '#3d6fd8', direct: '#7a8794',
   reject: '#e5484d', missing: '#e5484d', entry: '#0b7f8a' }
 const { token } = theme.useToken()
 const data = ref(null)
@@ -197,15 +197,17 @@ const stoppable = (node) => node.kind === 'router' ? !props.overview.router.stop
 
 function clickHint(node) {
   if (canEdit() && editable(node)) return node.provided ? 'Click to view the route' : 'Click to edit the settings'
-  return node.link ? 'Click to open Settings' : ''
+  return node.link ? `Click to open ${node.link === 'statics' ? 'Statics' : 'Settings'}` : ''
 }
 
 async function load(quiet) {
   try {
-    const [outbounds, inbounds, routes, fallbacks, targets] = await Promise.all([api.get('/api/outbounds', true),
-      api.get('/api/inbounds', true), api.get('/api/routes', true), api.get('/api/fallbacks', true), api.get('/api/targets', true)])
+    const [outbounds, inbounds, routes, fallbacks, targets, statics] = await Promise.all([api.get('/api/outbounds', true),
+      api.get('/api/inbounds', true), api.get('/api/routes', true), api.get('/api/fallbacks', true), api.get('/api/targets', true),
+      api.get('/api/statics', true)])
     data.value = { outbounds: outbounds.outbounds, inbounds: inbounds.inbounds, ports: inbounds.ports, routes: routes.routes,
-      warnings: routes.warnings, directives: routes.directives, defaultTarget: routes.default_target, fallbacks, targets }
+      warnings: routes.warnings, directives: routes.directives, defaultTarget: routes.default_target, fallbacks, targets,
+      statics: statics.statics }
     if (quiet !== true) {
       await nextTick()
       observe()

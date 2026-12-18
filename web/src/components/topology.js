@@ -1,6 +1,6 @@
-import { aliveMember, inboundLabels, rate, stateLabels, typeLabels } from '../format'
+import { aliveMember, bytes, inboundLabels, rate, stateLabels, typeLabels } from '../format'
 import { stateTone } from '../states'
-import { describeSites } from '../sites'
+import { describeHosts, totalSize } from '../sites'
 import { describeHysteria2 } from '../hysteria2'
 import { describeSSH } from '../ssh'
 import { endpointOf } from '../wireguard'
@@ -34,8 +34,6 @@ function remote(outbound) {
     return describeSSH(outbound.ssh)
   } else if (outbound.type === 'hysteria2') {
     return describeHysteria2(outbound.hysteria2)
-  } else if (outbound.type === 'static') {
-    return `Static: ${describeSites(outbound.static && outbound.static.sites)}`
   } else if (outbound.type === 'openvpn' && outbound.openvpn && outbound.openvpn.config) {
     const found = outbound.openvpn.config.match(/^\s*remote\s+(\S+)(?:\s+(\d+))?/m)
     if (found) return `${found[1]}${found[2] ? `:${found[2]}` : ''}`
@@ -65,6 +63,7 @@ export function buildGraph(data, overview, showDisabled) {
   const connect = (from, to, extra) => edges.push({ from, to, ...extra })
   const outboundIds = new Set(data.outbounds.map((item) => item.id))
   const fallbackIds = new Set(data.fallbacks.map((item) => item.id))
+  const staticIds = new Set((data.statics || []).map((item) => item.id))
   const builtin = (name) => {
     const id = `builtin:${name}`
     if (!nodes.has(id)) {
@@ -79,6 +78,7 @@ export function buildGraph(data, overview, showDisabled) {
     if (target === 'DIRECT' || target === 'REJECT') return builtin(target)
     if (outboundIds.has(target)) return `outbound:${target}`
     if (fallbackIds.has(target)) return `fallback:${target}`
+    if (staticIds.has(target)) return `static:${target}`
     const id = `missing:${target}`
     if (!nodes.has(id)) {
       add({ id, column: 4, kind: 'missing', title: target, subtitle: 'Target does not exist', state: 'bad' })
@@ -101,6 +101,14 @@ export function buildGraph(data, overview, showDisabled) {
       extra: outbound.statistics && speed(outbound.traffic) > 0 ? rates(outbound.traffic) : '',
       unused: outbound.usage === 'unused', details: [...details, ...trafficDetails(outbound)] })
     connect(id, 'internet')
+  }
+  for (const site of data.statics || []) {
+    const counters = site.statistics || {}
+    add({ id: `static:${site.id}`, column: 4, kind: 'static', record: site, title: site.id, subtitle: describeHosts(site.hosts),
+      disabled: !site.enabled, state: site.enabled ? 'good' : 'off', link: 'statics', metric: site.https ? 'HTTP + HTTPS' : 'HTTP',
+      details: [['Type', 'Static site, served by Proximity'], ['Hosts', site.hosts.join(', ') || '—'],
+        ['Files', `${site.files.length} · ${bytes(totalSize(site.files))}`],
+        ['Requests', `${counters.requests || 0}, errors ${counters.errors || 0}`]] })
   }
   for (const fallback of data.fallbacks) {
     const alive = aliveMember(fallback, (member) => nodes.get(`outbound:${member}`)?.state)

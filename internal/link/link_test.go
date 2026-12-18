@@ -1009,7 +1009,7 @@ func TestManager_Names(t *testing.T) {
 	answers := map[string]string{"proxy.example.com": "127.0.0.1", "down.example.com": "127.0.0.1",
 		"fake.example.com": "198.18.0.7", "vpn.example.com": sampleAddress}
 	manager, err := NewManager(Options{Directory: filepath.Join(directory, "run"), Tools: tools,
-		Static: target, Resolve: func(_ context.Context, host string) ([]string, error) {
+		Resolve: func(_ context.Context, host string) ([]string, error) {
 			if answers[host] == "" {
 				return nil, fmt.Errorf("failed to resolve '%v': no such name", host)
 			}
@@ -1038,14 +1038,10 @@ func TestManager_Names(t *testing.T) {
 			Recovery: &config.Recovery{}},
 		{ID: "V", Type: config.TypeOpenVPN, Enabled: true, Slot: 7, Attempts: 1, ReconnectTimeout: 1,
 			OpenVPN:    &config.OpenVPNOptions{Config: "client\nremote other.example.com 1194\n"},
-			Monitoring: monitoring, Recovery: &config.Recovery{}},
-		{ID: "T", Type: config.TypeStatic, Enabled: true, Slot: 8,
-			Static: &config.StaticOptions{}}}
+			Monitoring: monitoring, Recovery: &config.Recovery{}}}
 	manager.Apply(outbounds, config.Settings{ProbeTarget: target, CheckInterval: 5,
 		ConnectivityChecks: true})
-	status := waitState(t, manager, "T", StateUp)
-	require.Equal(t, target, status.Gateway, "a static outbound checks the local web server")
-	status = waitState(t, manager, "S", StateUp)
+	status := waitState(t, manager, "S", StateUp)
 	require.Equal(t, "proxy.example.com:"+port, status.Gateway)
 	require.Contains(t, strings.Join(manager.Log("S"), "\n"),
 		"debug: 'proxy.example.com:"+port+"' is resolved to '"+target+"'")

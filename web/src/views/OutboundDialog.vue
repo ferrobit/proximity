@@ -1,5 +1,5 @@
 <template>
-  <a-modal :open="open" :title="title" :width="kind === 'static' ? '880px' : '720px'" :confirm-loading="busy" ok-text="Save" destroy-on-close
+  <a-modal :open="open" :title="title" :width="'720px'" :confirm-loading="busy" ok-text="Save" destroy-on-close
     @ok="save" @cancel="$emit('update:open', false)">
     <a-form ref="formRef" layout="vertical" :model="form">
       <a-tabs v-model:active-key="tab">
@@ -201,7 +201,6 @@
             <a-form-item label="Use DNS servers pushed by VPN" extra="For domains routed to this outbound"><a-switch v-model:checked="form.openvpn.use_dns" /></a-form-item>
             <a-form-item label="Receive routes" extra="Keep a route with the networks pushed by VPN, on while the connection is up"><a-switch v-model:checked="form.openvpn.use_routes" /></a-form-item>
           </template>
-          <StaticSites v-else-if="kind === 'static'" ref="sitesRef" :options="form.static" />
           <template v-else>
             <a-form-item :label="`${typeLabels[kind]} configuration`" :name="[kind, 'config']"
               :rules="[{ required: true, message: 'Paste configuration or import it' }, ...(kind === 'wireguard' ? [{ validator: checkPlainWireGuard }] : [])]">
@@ -241,7 +240,7 @@
             <a-col :span="12"><a-form-item label="Private key password (optional)"><a-input-password v-model:value="form.openvpn.key_password" autocomplete="new-password" /></a-form-item></a-col>
           </a-row>
         </a-tab-pane>
-        <a-tab-pane v-if="kind !== 'static'" key="dns" force-render>
+        <a-tab-pane key="dns" force-render>
           <template #tab><GlobalOutlined /> DNS</template>
           <a-alert type="info" show-icon style="margin-bottom: 16px">
             <template #message>
@@ -309,7 +308,6 @@ import { hostKeyProblem } from '../ssh'
 import { amneziaKeys } from '../wireguard'
 import { carrierHints, carrierOf, checkServers, exitOptions, serversHint, splitServers } from '../dns'
 import CodeEditor from '../components/CodeEditor.vue'
-import StaticSites from '../components/StaticSites.vue'
 
 const props = defineProps({
   open: Boolean,
@@ -318,7 +316,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['update:open', 'saved'])
 
-const shortLabels = { host: 'HOST', socks5: 'SOCKS5', http: 'HTTP', hysteria2: 'Hysteria2', ssh: 'SSH', openvpn: 'OpenVPN', wireguard: 'WireGuard', amneziawg: 'AmneziaWG', static: 'Static' }
+const shortLabels = { host: 'HOST', socks5: 'SOCKS5', http: 'HTTP', hysteria2: 'Hysteria2', ssh: 'SSH', openvpn: 'OpenVPN', wireguard: 'WireGuard', amneziawg: 'AmneziaWG' }
 const idPattern = /^$|^[A-Za-z0-9]([A-Za-z0-9 _.-]{0,46}[A-Za-z0-9_.-])?$/
 const ipPattern = /^$|^(\d{1,3}\.){3}\d{1,3}$|^[0-9a-fA-F:]+$/
 const hostPattern = /^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$|^[0-9a-fA-F:]+$/
@@ -333,7 +331,6 @@ const speedRules = [{ type: 'number', min: 0, max: 100000, message: '0…100000'
 const range = (min, max) => [{ required: true, type: 'number', min, max, message: `${min}…${max}` }]
 
 const formRef = ref()
-const sitesRef = ref()
 const tab = ref('general')
 const busy = ref(false)
 const interfaces = ref([])
@@ -372,7 +369,6 @@ function defaults(kind) {
     openvpn: { config: '', username: '', password: '', otp_key: '', otp_mode: 'challenge', key_password: '', use_dns: true, use_routes: false },
     wireguard: { config: '', use_dns: true },
     amneziawg: { config: '', use_dns: true, use_routes: false },
-    static: { sites: [] },
     monitoring: { enabled: true, interval: 30, timeout: 5, retries: 3, target: '1.1.1.1:443' },
     recovery: { enabled: true, delay: 60, attempts: 0 },
     dns: { servers: [], exit: '' }
@@ -494,26 +490,12 @@ async function save() {
     }
     return
   }
-  const problem = props.kind === 'static' && sitesRef.value ? sitesRef.value.problem() : ''
-  if (problem) {
-    tab.value = 'type'
-    message.error(problem)
-    return
-  }
   const body = {
     id: form.id, type: props.kind, enabled: form.enabled, autostart: form.autostart, attempts: form.attempts,
     reconnect_timeout: form.reconnect_timeout, statistics: form.statistics, verbose: form.verbose,
     recovery: { ...form.recovery }, dns: { servers: splitServers(form.dns.text), exit: form.dns.text.trim() ? form.dns.exit : '' }
   }
   body[props.kind] = { ...form[props.kind] }
-  if (props.kind === 'static') {
-    body.static = {
-      sites: form.static.sites.map((site) => ({
-        hosts: site.hosts,
-        files: site.files.map(({ path, type, status, hash, size }) => ({ path, type, status, hash, size }))
-      }))
-    }
-  }
   if (props.kind === 'hysteria2') {
     const options = body.hysteria2
     body.hysteria2 = { ...options, ports: options.ports.replace(/\s/g, ''), hop_interval: options.hop_interval || 0, up: options.up || 0, down: options.down || 0 }

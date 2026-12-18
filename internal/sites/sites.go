@@ -28,19 +28,35 @@ import (
 
 type LogFunc func(format string, arguments ...any)
 
-// NOTE: Server answers static outbounds: mihomo reaches it as an HTTP proxy on a local port
-// (CONNECT, one user per outbound), and every tunnel is served as a web server by the name
-// the client asked for: the Host header, the TLS server name, or the target of CONNECT.
+// NOTE: Server answers the static sites: mihomo reaches it as an HTTP proxy on a local port
+// (CONNECT, the user is the ID of the site the route points to), and every tunnel is served as
+// a web server by the name the client asked for: the Host header, the TLS server name, or the
+// target of CONNECT. A name of no site gets the site of the user.
 type Server struct {
-	mutex     sync.Mutex
-	folder    string
-	secret    string
-	listener  net.Listener
-	conns     *connQueue
-	web       *http.Server
-	outbounds map[string][]config.StaticSite
-	authority *authority
-	logf      LogFunc
+	mutex      sync.Mutex
+	folder     string
+	secret     string
+	listener   net.Listener
+	conns      *connQueue
+	web        *http.Server
+	statics    []config.Static
+	statistics map[string]*Statistics
+	authority  *authority
+	logf       LogFunc
+}
+
+type Statistics struct {
+	Requests int64 `json:"requests"`
+	Errors   int64 `json:"errors"`
+	Bytes    int64 `json:"bytes"`
+	Refused  int64 `json:"refused"`
+	Last     int64 `json:"last"`
+}
+
+type countingWriter struct {
+	http.ResponseWriter
+	status int
+	bytes  int64
 }
 
 type session struct {
@@ -64,7 +80,6 @@ type connQueue struct {
 }
 
 const filesFolder = "files"
-const userPrefix = "static"
 const MaxFileSize = 64 << 20
 const keepUnused = time.Hour
 const headerTimeout = 30 * time.Second
@@ -83,9 +98,9 @@ func New(folder string, logf LogFunc) (*Server, error) {
 		return nil, fmt.Errorf("failed to listen for static sites: %w", err)
 	}
 	server := &Server{folder: folder, secret: hex.EncodeToString(buffer), listener: listener,
-		outbounds: map[string][]config.StaticSite{}, authority: newAuthority(folder),
-		logf: logf, conns: &connQueue{conns: make(chan net.Conn), closed: make(chan struct{}),
-			addr: listener.Addr()}}
+		statics: []config.Static{}, statistics: map[string]*Statistics{}, logf: logf,
+		authority: newAuthority(folder), conns: &connQueue{conns: make(chan net.Conn),
+			closed: make(chan struct{}), addr: listener.Addr()}}
 	server.web = &http.Server{Handler: http.HandlerFunc(server.serve),
 		ReadHeaderTimeout: headerTimeout, ErrorLog: nil,
 		ConnContext: func(ctx context.Context, conn net.Conn) context.Context {
@@ -97,10 +112,6 @@ func New(folder string, logf LogFunc) (*Server, error) {
 	go server.web.Serve(server.conns)
 	go server.accept()
 	return server, nil
-}
-
-func Username(slot int) string {
-	return userPrefix + strconv.Itoa(slot)
 }
 
 func (server *Server) Address() string {
@@ -125,18 +136,50 @@ func (server *Server) Close() {
 	server.web.Close()
 }
 
-// NOTE: Only enabled static outbounds answer; a request of a user without sites gets 502, as a
-// proxy whose upstream is gone.
-func (server *Server) Apply(outbounds []config.Outbound) {
-	result := map[string][]config.StaticSite{}
-	for _, outbound := range outbounds {
-		if outbound.Enabled && outbound.Static != nil {
-			result[Username(outbound.Slot)] = outbound.Clone().Static.Sites
+// NOTE: Only enabled sites answer; a request of a user that is no enabled site gets 502, as a
+// proxy whose upstream is gone. The counters of a site that is gone are dropped.
+func (server *Server) Apply(statics []config.Static) {
+	result := []config.Static{}
+	for _, static := range statics {
+		if static.Enabled {
+			result = append(result, static.Clone())
 		}
 	}
 	server.mutex.Lock()
 	defer server.mutex.Unlock()
-	server.outbounds = result
+	server.statics = result
+	for id := range server.statistics {
+		if !slices.ContainsFunc(statics, func(static config.Static) bool {
+			return static.ID == id
+		}) {
+			delete(server.statistics, id)
+		}
+	}
+}
+
+func (server *Server) Statistics() map[string]Statistics {
+	server.mutex.Lock()
+	defer server.mutex.Unlock()
+	result := map[string]Statistics{}
+	for id, counters := range server.statistics {
+		result[id] = *counters
+	}
+	return result
+}
+
+func (server *Server) Rename(previous string, current string) {
+	server.mutex.Lock()
+	defer server.mutex.Unlock()
+	if counters, found := server.statistics[previous]; found && previous != current {
+		server.statistics[current] = counters
+		delete(server.statistics, previous)
+	}
+}
+
+func (server *Server) ClearStatistics(id string) {
+	server.mutex.Lock()
+	defer server.mutex.Unlock()
+	delete(server.statistics, id)
 }
 
 // NOTE: The body is stored under its SHA-256, so a file uploaded twice is kept once and the
@@ -217,11 +260,37 @@ func (server *Server) path(hash string) string {
 	return filepath.Join(server.folder, filesFolder, hash)
 }
 
-func (server *Server) sites(user string) ([]config.StaticSite, bool) {
+func (server *Server) known(user string) bool {
 	server.mutex.Lock()
 	defer server.mutex.Unlock()
-	result, found := server.outbounds[user]
-	return result, found
+	return slices.ContainsFunc(server.statics, func(static config.Static) bool {
+		return static.ID == user
+	})
+}
+
+func (server *Server) find(host string, user string) (config.Static, bool) {
+	server.mutex.Lock()
+	defer server.mutex.Unlock()
+	if result, found := FindSite(server.statics, host); found {
+		return result, true
+	}
+	for _, static := range server.statics {
+		if static.ID == user {
+			return static, true
+		}
+	}
+	return config.Static{}, false
+}
+
+func (server *Server) count(id string, countFunc func(counters *Statistics)) {
+	server.mutex.Lock()
+	defer server.mutex.Unlock()
+	counters, found := server.statistics[id]
+	if !found {
+		counters = &Statistics{}
+		server.statistics[id] = counters
+	}
+	countFunc(counters)
 }
 
 func (server *Server) accept() {
@@ -249,7 +318,7 @@ func (server *Server) handshake(conn net.Conn) {
 	} else if !found {
 		reply(conn, http.StatusProxyAuthRequired, "Proxy-Authenticate: Basic realm=\"proximity\"\r\n")
 		return
-	} else if _, found = server.sites(user); !found {
+	} else if !server.known(user) {
 		reply(conn, http.StatusBadGateway, "")
 		return
 	}
@@ -271,10 +340,24 @@ func (server *Server) handshake(conn net.Conn) {
 	}
 	secure := tls.Server(tunnel, &tls.Config{NextProtos: []string{"http/1.1"},
 		GetCertificate: func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
-			return server.authority.issue(cmpName(hello.ServerName, tunnel.session.target),
-				time.Now())
+			return server.certificate(cmpName(hello.ServerName, tunnel.session.target), user)
 		}})
 	server.conns.Push(&tunnelConn{Conn: secure, reader: secure, session: tunnel.session})
+}
+
+// NOTE: A site without HTTPS has no certificate: the handshake fails at once, and a browser
+// that tried https:// first (HTTPS-First, HTTPS Upgrades) goes on with http://.
+func (server *Server) certificate(name string, user string) (*tls.Certificate, error) {
+	static, found := server.find(name, user)
+	if !found {
+		return nil, fmt.Errorf("no site for host '%v'", name)
+	} else if !static.HTTPS {
+		server.count(static.ID, func(counters *Statistics) {
+			counters.Refused++
+		})
+		return nil, fmt.Errorf("HTTPS is off for site '%v'", static.ID)
+	}
+	return server.authority.issue(name, time.Now())
 }
 
 func (server *Server) authorize(header string) (string, bool) {
@@ -312,17 +395,24 @@ func hostName(host string) string {
 
 func (server *Server) serve(writer http.ResponseWriter, request *http.Request) {
 	current, _ := request.Context().Value(sessionKey{}).(session)
-	sites, found := server.sites(current.user)
-	if !found {
-		http.Error(writer, "Static outbound is stopped", http.StatusBadGateway)
-		return
-	}
 	host := cmpName(hostName(request.Host), current.target)
-	site, found := FindSite(sites, host)
+	site, found := server.find(host, current.user)
 	if !found {
 		http.Error(writer, fmt.Sprintf("No site for host '%v'", host), http.StatusNotFound)
 		return
 	}
+	counter := &countingWriter{ResponseWriter: writer, status: http.StatusOK}
+	defer server.count(site.ID, func(counters *Statistics) {
+		counters.Requests, counters.Bytes = counters.Requests+1, counters.Bytes+counter.bytes
+		if counters.Last = time.Now().Unix(); counter.status >= http.StatusBadRequest {
+			counters.Errors++
+		}
+	})
+	server.respond(counter, request, site, host)
+}
+
+func (server *Server) respond(writer http.ResponseWriter, request *http.Request,
+	site config.Static, host string) {
 	file, found := FindFile(site, request.URL.Path)
 	if !found {
 		http.NotFound(writer, request)
@@ -355,7 +445,7 @@ func (server *Server) serve(writer http.ResponseWriter, request *http.Request) {
 
 // NOTE: The exact name wins, then the nearest wildcard ("*.a.example" before "*.example"),
 // then "*".
-func FindSite(sites []config.StaticSite, host string) (config.StaticSite, bool) {
+func FindSite(statics []config.Static, host string) (config.Static, bool) {
 	candidates := []string{host}
 	for name := host; ; {
 		_, parent, found := strings.Cut(name, ".")
@@ -365,18 +455,18 @@ func FindSite(sites []config.StaticSite, host string) (config.StaticSite, bool) 
 		candidates, name = append(candidates, "*."+parent), parent
 	}
 	for _, candidate := range append(candidates, config.StaticAnyHost) {
-		for _, site := range sites {
-			if slices.Contains(site.Hosts, candidate) {
-				return site, true
+		for _, static := range statics {
+			if slices.Contains(static.Hosts, candidate) {
+				return static, true
 			}
 		}
 	}
-	return config.StaticSite{}, false
+	return config.Static{}, false
 }
 
 // NOTE: A folder answers with its index.html, with or without the trailing slash; "*" answers
 // what is left, a page of a single-page application or a stub for any path.
-func FindFile(site config.StaticSite, name string) (config.StaticFile, bool) {
+func FindFile(site config.Static, name string) (config.StaticFile, bool) {
 	name = config.NormalizeStaticPath(cmpName(name, "/"))
 	candidates := []string{name}
 	if strings.HasSuffix(name, "/") {
@@ -392,6 +482,17 @@ func FindFile(site config.StaticSite, name string) (config.StaticFile, bool) {
 		}
 	}
 	return config.StaticFile{}, false
+}
+
+func (writer *countingWriter) WriteHeader(status int) {
+	writer.status = status
+	writer.ResponseWriter.WriteHeader(status)
+}
+
+func (writer *countingWriter) Write(buffer []byte) (int, error) {
+	count, err := writer.ResponseWriter.Write(buffer)
+	writer.bytes += int64(count)
+	return count, err
 }
 
 func (conn *tunnelConn) Read(buffer []byte) (int, error) {

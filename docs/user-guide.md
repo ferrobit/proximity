@@ -18,12 +18,12 @@ A tour of every page of the Proximity web UI (<http://localhost:8899>).
   - [OpenVPN](#openvpn)
   - [WireGuard](#wireguard)
   - [AmneziaWG](#amneziawg)
-  - [Static Sites](#static-sites)
   - [Monitoring](#monitoring)
   - [Connection log](#connection-log)
 - [Routes](#routes)
   - [Fallbacks](#fallbacks)
 - [Inbounds](#inbounds)
+- [Statics](#statics)
 - [Settings](#settings)
 - [Themes](#themes)
 
@@ -32,7 +32,7 @@ A tour of every page of the Proximity web UI (<http://localhost:8899>).
 | Area | Contents |
 |---|---|
 | **Header** | Logo (a light picture in dark themes, a dark one in light themes); outbounds in good state / enabled (a red badge with ! when an enabled outbound is down or failed, yellow while one reconnects; the tooltip names them, a click opens *Outbounds*); current upload and download rate; active connections; `transparent` when the host's traffic is captured; router state; theme switch; current user and role (menu: *Change password*, *Sign out*) |
-| **Left column** | Dashboard, Outbounds, Routes, Inbounds, Tools, Settings — only the sections your role may open (Tools: Operator and Administrator). The column can be collapsed |
+| **Left column** | Dashboard, Outbounds, Routes, Inbounds, Statics, Tools, Settings — only the sections your role may open (Tools: Operator and Administrator). The column can be collapsed |
 | **Center** | The selected section. The URL keeps the section (`#/routes`), so you can bookmark it |
 | **Footer** | Version, copyright, page generation time (total and server) |
 
@@ -356,47 +356,6 @@ notices it.
 - **Use DNS servers from configuration** (on for a new outbound) — use the `DNS =` servers
   for the domains routed to this outbound.
 
-### Static Sites
-
-Proximity answers the traffic of this outbound itself, as a web server: a program asks
-`http://stub.example/` or `https://stub.example/`, the route sends the connection here, and
-the page comes from the files of the site whose host matches. Use it for stubs of internal
-services, a local mirror of a few pages, a fixed JSON answer for a test, a page instead of
-a blocked site.
-
-1. Add a **Static Sites** outbound and press **Add site**.
-2. **Hosts**: `example.com`, `*.example.com` (its subdomains) or `*` (any host). A pasted
-   URL is cut to its host. The exact host wins, then the nearest `*.` name, then `*`; a host
-   that no site has gets 404 *No site for host*.
-3. Files of the site:
-   - **New text file** — path, content type (empty: by the extension), status (200 by
-     default; 404, 503 and others for stubs) and the text;
-   - **Upload to** — the folder of the site where uploads go, for example `/assets/img/`;
-     empty: the root. It is not saved, only the paths of the files are;
-   - **Upload files** — the picked files land in that folder (`/assets/img/logo.png`);
-   - **Upload folder** — every file keeps its place inside the picked folder, under the
-     *Upload to* folder (`site/js/app.js` → `/js/app.js`, or `/static/js/app.js` with
-     `/static`); the name of the picked folder itself is dropped;
-   - ✏️ edits a text file, ⬇ downloads a file, 🗑️ removes it; a path or a status is
-     changed right in the table.
-4. Add a route with these domains and this outbound as the target (**Routes**).
-
-Paths: `/` is the main page; a folder answers with its `index.html` with or without the
-trailing slash (`/docs` and `/docs/` → `/docs/index.html`); `*` answers every path that the
-site has no file for (a single-page application, or one stub for a whole API). Everything
-else gets 404. A file is up to 64 MB.
-
-HTTPS works on any port (`443`, `8443`, …): the certificate of a host is issued on the fly by
-the **Proximity CA**. Download it with **CA certificate** on the tab and add it to the trusted
-certificates of the client once (the system store, a browser, `curl --cacert`); the CA stays
-the same for every site and every new host.
-
-The files are not in `proximity.json`: they are kept in `static/files/` of the settings
-folder, named by their SHA-256, and the backup carries them. A file that no outbound uses
-any more is removed an hour after it was uploaded or last used. The outbound is `good` while
-the local web server accepts connections; the DNS tab is not shown: the names of these
-routes do not need to be resolved.
-
 ### DNS
 
 Every outbound has a **DNS** tab: the DNS servers for the domains of the routes that lead
@@ -566,6 +525,8 @@ when the route is off. The states refresh every 3 seconds.
 - 🔒 **provided** routes come from a VPN outbound with *Receive routes* on; they are
   read-only (👁 to view) and switch themselves on and off with the connection, but can be
   moved and switched off by hand (then they stay off until switched on again).
+- **site** routes come from a [static site](#statics): the same rules, but they follow the
+  site (on while it is on) and hold its hosts.
 - **Router configuration** — the complete generated mihomo configuration, read-only, with
   numbered lines and highlighting: keys, strings, numbers and `true` / `false`, IP addresses
   and masks, domains, ports, outbound and fallback names; the `rules` list is highlighted
@@ -826,6 +787,77 @@ Reading it: a slow **Connect** on one outbound only is the way out (a far proxy,
 tunnel); a slow **Wait** everywhere is the server; the *Route* row much slower than the
 outbound it uses points at the router itself. A repeatable benchmark against `curl`
 is the stand `latency` ([development](development.md)).
+
+## Statics
+
+A static site is answered by Proximity itself, as a web server: a program asks
+`http://stub.example/`, the route of the site sends the connection here, and the page
+comes from the files of the site whose host matches. Use it for stubs of internal services,
+a local mirror of a few pages, a fixed JSON answer for a test, a page instead of a blocked
+site.
+
+| Column | Contents |
+|---|---|
+| **Enabled** | Switch: a disabled site answers nothing and its route is off |
+| **ID** | Name of the site, also the route target; the tag shows **HTTP** or **HTTP + HTTPS** |
+| **Hosts** | Names the site answers |
+| **Files** | Number and total size; hover for the list |
+| **Route** | *routed* — the route of the site sends its hosts here; *switched off* — off by hand in Routes; *site is off*; *no route* — the site has only `*` or no hosts |
+| **Requests** | Requests since the start, time of the last one, answers with 4xx/5xx, TLS handshakes refused because HTTPS is off |
+| **Sent** | Bytes of the answers |
+
+Rows are dragged by the handle to change the order (it only orders the list). ✏️ edits a
+site, 🧹 resets its counters, 🗑️ deletes it with its route. **CA certificate** downloads
+the certificate of the Proximity CA (see HTTPS below).
+
+**Add site** opens the dialog:
+
+1. **ID** — empty gives `Site N`.
+2. **HTTPS** — off by default: the site speaks plain HTTP only.
+3. **Hosts**: `example.com`, `*.example.com` (its subdomains) or `*` (any host that no
+   other site has). A pasted URL is cut to its host. A host belongs to one site only. The
+   exact host wins, then the nearest `*.` name, then `*`.
+4. Files of the site:
+   - **New text file** — path, content type (empty: by the extension), status (200 by
+     default; 404, 503 and others for stubs) and the text;
+   - **Upload to** — the folder of the site where uploads go, for example `/assets/img/`;
+     empty: the root. It is not saved, only the paths of the files are;
+   - **Upload files** — the picked files land in that folder (`/assets/img/logo.png`);
+   - **Upload folder** — every file keeps its place inside the picked folder, under the
+     *Upload to* folder (`site/js/app.js` → `/js/app.js`, or `/static/js/app.js` with
+     `/static`); the name of the picked folder itself is dropped;
+   - ✏️ edits a text file, ⬇ downloads a file, 🗑️ removes it; a path or a status is
+     changed right in the table.
+
+**The route.** Saving a site with hosts adds a route **Routes of &lt;site&gt;** at the
+**top** of Routes (`DOMAIN-WILDCARD`, one line per host, `*` left out: a route for every
+name would take all traffic). It is marked *site*, follows the hosts of the site, is on
+while the site is on and can be moved and switched off in Routes like a route of a VPN. A
+site is also a target of your own routes (for example `IP-CIDR` of an address): a request
+whose host no site has gets the site the route points to.
+
+Paths: `/` is the main page; a folder answers with its `index.html` with or without the
+trailing slash (`/docs` and `/docs/` → `/docs/index.html`); `*` answers every path that the
+site has no file for (a single-page application, or one stub for a whole API). Everything
+else gets 404. A file is up to 64 MB.
+
+**HTTPS.** Off, a TLS handshake to the site is refused at once: a browser that tries
+`https://` first (Chrome *HTTPS Upgrades*, Firefox *HTTPS-First*) goes on with `http://`;
+type `http://` in the address bar if it does not. The refusals are counted in *Requests*.
+On, HTTPS works on any port (`443`, `8443`, …) with a certificate issued on the fly by the
+**Proximity CA**: download it with **CA certificate** and add it to the trusted certificates
+of the client once (the system store, a browser, `curl --cacert`), or the browser warns that
+it cannot verify the site.
+
+The files are not in `proximity.json`: they are kept in `static/files/` of the settings
+folder, named by their SHA-256, and the backup carries them. A file that no site uses any
+more is removed an hour after it was uploaded or last used. The counters live in memory and
+start from zero after a restart.
+
+> Upgrading from an earlier version: Static Sites used to be an outbound type. Every site
+> of such an outbound becomes a site of its own (the first one keeps the ID of the
+> outbound, so routes to it keep working), with HTTPS off, and gets its route at the top
+> of Routes. The outbound is removed from fallbacks and DNS exits.
 
 ## Settings
 

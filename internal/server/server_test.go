@@ -600,7 +600,7 @@ func TestServer_Backup(t *testing.T) {
 	code, exported, _ := call(t, server, admin, http.MethodGet, "/api/backup", nil)
 	require.Equal(t, http.StatusOK, code)
 	require.Equal(t, config.BackupFormat, exported["format"])
-	require.Equal(t, 11.0, exported["version"])
+	require.Equal(t, 12.0, exported["version"])
 	require.Len(t, exported["inbounds"], 1)
 	require.Len(t, exported["outbounds"], 1)
 	require.Len(t, exported["routes"], 1)
@@ -2422,28 +2422,71 @@ func TestServer_Static(t *testing.T) {
 	require.Equal(t, http.StatusOK, code)
 	hash := stored["hash"].(string)
 	require.Equal(t, 13.0, stored["size"])
-	site := func(hash string, size int64) *config.StaticOptions {
-		return &config.StaticOptions{Sites: []config.StaticSite{{Hosts: []string{"stub.test"},
-			Files: []config.StaticFile{{Path: "/", Hash: hash, Size: size}}}}}
+	site := func(id string, hash string, size int64) config.Static {
+		return config.Static{ID: id, Enabled: true, Hosts: []string{"stub.test"},
+			Files: []config.StaticFile{{Path: "/", Hash: hash, Size: size}}}
 	}
-	code, body, _ := call(t, server, admin, http.MethodPost, "/api/outbounds", config.Outbound{
-		Type: config.TypeStatic, Enabled: true, Static: site(strings.Repeat("e", 64), 1)})
+	code, body, _ := call(t, server, admin, http.MethodPost, "/api/statics",
+		site("", strings.Repeat("e", 64), 1))
 	require.Equal(t, http.StatusBadRequest, code)
 	require.Equal(t, "body of '/' does not exist: upload the file again", body["error"])
-	code, body, _ = call(t, server, admin, http.MethodPost, "/api/outbounds", config.Outbound{
-		Type: config.TypeStatic, Enabled: true, Static: site("../bad", 1)})
+	code, body, _ = call(t, server, admin, http.MethodPost, "/api/statics",
+		site("", "../bad", 1))
 	require.Equal(t, http.StatusBadRequest, code)
 	require.Equal(t, "invalid content hash of '/'", body["error"])
-	code, body, _ = call(t, server, admin, http.MethodPost, "/api/outbounds", config.Outbound{
-		Type: config.TypeStatic, Enabled: true, Static: site(hash, 99)})
+	code, body, _ = call(t, server, admin, http.MethodPost, "/api/statics", site("", hash, 99))
 	require.Equal(t, http.StatusOK, code, body)
+	require.Equal(t, "Site 1", body["id"])
 	snapshot := server.store.Snapshot()
-	require.Equal(t, int64(13), snapshot.Outbounds[0].Static.Sites[0].Files[0].Size,
-		"the size comes from the store")
-	code, body, _ = call(t, server, admin, http.MethodPut, "/api/outbounds/Static%201",
-		config.Outbound{ID: "Static 1", Type: config.TypeStatic, Enabled: true,
-			Static: site(strings.Repeat("e", 64), 1)})
+	require.Equal(t, int64(13), snapshot.Statics[0].Files[0].Size, "the size comes from the store")
+	require.Equal(t, "Routes of Site 1", snapshot.Routes[0].ID)
+	code, body, _ = call(t, server, admin, http.MethodPut, "/api/statics/Site%201",
+		site("Site 1", strings.Repeat("e", 64), 1))
 	require.Equal(t, http.StatusBadRequest, code)
+	code, body, _ = call(t, server, admin, http.MethodPost, "/api/statics", config.Static{
+		ID: "Other", Hosts: []string{"other.test"}})
+	require.Equal(t, http.StatusOK, code, body)
+	code, body, _ = call(t, server, admin, http.MethodPost, "/api/statics/Other/move",
+		moveRequest{Delta: -1})
+	require.Equal(t, http.StatusOK, code, body)
+	require.Equal(t, "Other", server.store.Snapshot().Statics[0].ID)
+	code, body, _ = call(t, server, admin, http.MethodPost, "/api/statics/Other/move",
+		map[string]string{"delta": "x"})
+	require.Equal(t, http.StatusBadRequest, code)
+	code, body, _ = call(t, server, admin, http.MethodPut, "/api/statics/Site%201",
+		site("Stub", hash, 1))
+	require.Equal(t, http.StatusOK, code, body)
+	code, body, _ = call(t, server, admin, http.MethodPut, "/api/statics/Stub", "bad")
+	require.Equal(t, http.StatusBadRequest, code)
+	code, body, _ = call(t, server, admin, http.MethodPost, "/api/statics", "bad")
+	require.Equal(t, http.StatusBadRequest, code)
+	code, body, _ = call(t, server, admin, http.MethodPost, "/api/statics",
+		config.Static{ID: "Stub"})
+	require.Equal(t, http.StatusBadRequest, code)
+	code, body, _ = call(t, server, admin, http.MethodGet, "/api/statics", nil)
+	require.Equal(t, http.StatusOK, code)
+	statics := body["statics"].([]any)
+	require.Len(t, statics, 2)
+	first, second := statics[0].(map[string]any), statics[1].(map[string]any)
+	require.Equal(t, "Other", first["id"])
+	require.False(t, first["route"].(map[string]any)["enabled"].(bool))
+	require.Equal(t, "Stub", second["id"])
+	require.Equal(t, "Routes of Stub", second["route"].(map[string]any)["id"])
+	require.Equal(t, map[string]any{"requests": 0.0, "errors": 0.0, "bytes": 0.0, "refused": 0.0,
+		"last": 0.0}, second["statistics"])
+	code, body, _ = call(t, server, admin, http.MethodGet, "/api/targets", nil)
+	require.Equal(t, http.StatusOK, code)
+	require.Contains(t, body["list"], map[string]any{"id": "Stub", "kind": "static", "enabled": true,
+		"state": "up"})
+	require.Contains(t, body["list"], map[string]any{"id": "Other", "kind": "static",
+		"enabled": false, "state": "disabled"})
+	code, body, _ = call(t, server, admin, http.MethodDelete, "/api/statics/Stub/statistics", nil)
+	require.Equal(t, http.StatusOK, code, body)
+	code, body, _ = call(t, server, admin, http.MethodDelete, "/api/statics/None/statistics", nil)
+	require.Equal(t, http.StatusNotFound, code)
+	code, body, _ = call(t, server, admin, http.MethodDelete, "/api/statics/Other", nil)
+	require.Equal(t, http.StatusOK, code, body)
+	require.Len(t, server.store.Snapshot().Statics, 1)
 	recorder := fetchRaw(server, admin, "/api/static/files/"+hash)
 	require.Equal(t, http.StatusOK, recorder.Code)
 	require.Equal(t, "<h1>stub</h1>", recorder.Body.String())

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { describeSites, hostPattern, isText, normalizeHost, normalizeHosts, normalizePath, putFile, siteProblem, sortFiles, uploadPath } from './sites.js'
+import { describeHosts, hostPattern, isText, normalizeHost, normalizeHosts, normalizePath, putFile, routeState, siteProblem, sortFiles, totalSize, uploadPath } from './sites.js'
 
 test('normalizeHost drops scheme, port, path and trailing dot like the server', () => {
   const cases = { 'Example.test': 'example.test', 'http://a.test/path': 'a.test', 'a.test:80': 'a.test', '[::1]:443': '::1', '*.A.test.': '*.a.test', ' * ': '*', '': '' }
@@ -36,22 +36,29 @@ test('siteProblem reports what the server would refuse', () => {
   const sites = [
     { hosts: ['a.test'], files: [{ path: '/' }] },
     { hosts: [], files: [] },
-    { hosts: ['a.test'], files: [] },
     { hosts: ['bad host'], files: [] },
     { hosts: ['c.test'], files: [{ path: 'x' }] },
     { hosts: ['d.test'], files: [{ path: '/' }, { path: '/' }] }
   ]
-  assert.deepEqual(sites.map((site, index) => siteProblem(site, index, sites)), [
-    '', 'Site 2: add at least one host', "Site 3: host 'a.test' is already in site 1", "Site 4: invalid host 'bad host'",
-    "Site 5: invalid path 'x'", "Site 6: duplicate path '/'"
+  assert.deepEqual(sites.map((site) => siteProblem(site)), [
+    '', '', "Invalid host 'bad host'", "Invalid path 'x'", "Duplicate path '/'"
   ])
 })
 
-test('describeSites lists the first hosts', () => {
-  assert.equal(describeSites([]), 'no sites')
-  assert.equal(describeSites(undefined), 'no sites')
-  assert.equal(describeSites([{ hosts: ['a.test', '*.a.test'] }, { hosts: ['b.test', 'c.test'] }]), 'a.test, *.a.test, b.test +1')
-  assert.equal(describeSites([{ hosts: ['a.test'] }]), 'a.test')
+test('describeHosts lists the first hosts', () => {
+  assert.equal(describeHosts([]), 'no hosts')
+  assert.equal(describeHosts(undefined), 'no hosts')
+  assert.equal(describeHosts(['a.test', '*.a.test', 'b.test', 'c.test']), 'a.test, *.a.test, b.test +1')
+  assert.equal(describeHosts(['a.test']), 'a.test')
+})
+
+test('totalSize and routeState summarize a site', () => {
+  assert.equal(totalSize([{ size: 10 }, { size: 5 }, {}]), 15)
+  assert.equal(totalSize(undefined), 0)
+  assert.equal(routeState({}), 'none')
+  assert.equal(routeState({ route: { off: true, enabled: false } }), 'off')
+  assert.equal(routeState({ route: { enabled: true } }), 'on')
+  assert.equal(routeState({ route: { enabled: false } }), 'waiting')
 })
 
 test('isText tells text from binary bodies', () => {
